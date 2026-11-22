@@ -293,7 +293,12 @@ const BADGES: Record<WorkflowStepKind, string> = {
     route: "ROUTE",
     terminal: "END",
     error: "ERROR",
-    boundary: "BOUNDARY"
+    boundary: "BOUNDARY",
+    ui_event: "UI",
+    frontend_route: "PAGE",
+    database: "DB",
+    state: "STATE",
+    navigation: "NAV"
 };
 
 /**

@@ -8,7 +8,12 @@ export type WorkflowStepKind =
     | "route"
     | "terminal"
     | "error"
-    | "boundary";
+    | "boundary"
+    | "ui_event"
+    | "frontend_route"
+    | "database"
+    | "state"
+    | "navigation";
 
 export type WorkflowEdgeKind =
     | "call"
@@ -16,7 +21,10 @@ export type WorkflowEdgeKind =
     | "branch"
     | "return"
     | "throw"
-    | "unresolved";
+    | "unresolved"
+    | "db"
+    | "state"
+    | "navigation";
 
 export type WorkflowPathKind = "main" | "branch" | "error";
 export type EvidenceState = "resolved" | "ambiguous" | "unresolved";
@@ -26,6 +34,20 @@ export type RefinementState =
     | "unavailable"
     | "rejected";
 
+export type EntryType =
+    | "ui_event"
+    | "frontend_route"
+    | "api_route"
+    | "exported_callable"
+    | "route";
+
+export type Confidence = "high" | "medium" | "low";
+
+export interface TruncationInfo {
+    truncated: boolean;
+    reasons: string[];
+}
+
 export interface WorkflowStep {
     key: string;
     label: string;
@@ -34,6 +56,7 @@ export interface WorkflowStep {
     filePath: string;
     line: number;
     column?: number;
+    endLine?: number;
     branch?: BranchKind;
     condition?: string;
     awaited?: boolean;
@@ -60,16 +83,17 @@ export interface WorkflowPath {
 
 export interface WorkflowProvenance {
     graphFingerprint: string;
-    evidenceVersion: "v1" | "none";
+    evidenceVersion: "v2" | "v1" | "none";
     resolvedCalls: number;
     unresolvedCalls: number;
-    /** Recursive call sites recorded as evidence (not graph edges). */
     selfCalls: number;
     httpBoundaries: number;
     branchPoints: number;
     truncated: boolean;
     maxDepth: number;
     maxSteps: number;
+    truncation?: TruncationInfo;
+    complete?: boolean;
 }
 
 export interface WorkflowRefinement {
@@ -95,6 +119,11 @@ export interface Workflow {
     paths: WorkflowPath[];
     provenance: WorkflowProvenance;
     refinement: WorkflowRefinement;
+    entryType?: EntryType;
+    rankingScore?: number;
+    confidence?: Confidence;
+    complete?: boolean;
+    truncation?: TruncationInfo;
 }
 
 export interface WorkflowSummary {
@@ -106,13 +135,20 @@ export interface WorkflowSummary {
     hasHttpBoundary: boolean;
     branchCount: number;
     unresolvedCount: number;
-    evidenceVersion: "v1" | "none";
+    evidenceVersion: "v2" | "v1" | "none";
+    entryType?: EntryType;
+    confidence?: Confidence;
+    rankingScore?: number;
+    hasDatabaseOperation?: boolean;
+    truncated?: boolean;
 }
 
 export interface WorkflowListResponse {
     repository: string;
-    evidenceVersion: "v1" | "none";
+    evidenceVersion: "v2" | "v1" | "none";
     count: number;
     workflows: WorkflowSummary[];
     note?: string;
+    /** Build 08 — why no reliable workflow was reconstructed. */
+    reason?: string;
 }

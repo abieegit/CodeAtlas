@@ -147,11 +147,61 @@ export interface ControlFlowUnit {
     loops: number[];
 }
 
+/** A supported UI event binding found in JSX/TSX (Build 08). */
+export interface UiEventEvidence {
+    handler: string;            // onClick | onSubmit | onChange | …
+    handlerName: string | null; // resolved handler identifier, or null (inline)
+    handlerId: string | null;   // function:<file>:<Name> when an entity exists
+    componentName: string | null;
+    filePath: string;
+    line: number;
+    column?: number;
+}
+
+/** A supported frontend navigation / route definition (Build 08). */
+export interface NavigationEvidence {
+    kind: "route-def" | "navigate" | "link";
+    targetPath: string;
+    targetStatic: boolean;
+    componentName: string | null;
+    callerId: string | null;
+    filePath: string;
+    line: number;
+    column?: number;
+}
+
+/** A supported database operation (Mongoose/MongoDB-style), Build 08. */
+export interface DbOperationEvidence {
+    operation: "read" | "create" | "update" | "delete" | "save";
+    method: string;
+    model: string | null;
+    /** False when the receiver is only weakly attributable (kept, marked). */
+    modelResolved: boolean;
+    callerId: string | null;
+    filePath: string;
+    line: number;
+    column?: number;
+}
+
+/** A supported React state operation (Build 08). */
+export interface StateOperationEvidence {
+    kind: "init" | "write" | "read";
+    stateName: string;
+    setterName: string | null;
+    callerId: string | null;
+    filePath: string;
+    line: number;
+    column?: number;
+}
+
 /**
  * Bounded, file-level workflow evidence, persisted as a JSON property on
  * File nodes so the existing node and relationship types — and therefore
  * the D3 graph, filters, search, reports and function summaries — stay
  * exactly as they are.
+ *
+ * Build 08 fields are optional and additive: graphs persisted before Build 08
+ * simply lack them (schemaVersion absent = Build 05 evidence).
  */
 export interface FileWorkflowEvidence {
     routes: RouteEvidence[];
@@ -167,6 +217,13 @@ export interface FileWorkflowEvidence {
     selfCalls: number[];
     external: string[];
     truncated: boolean;
+    /* ---- Build 08 additions (all optional) ---- */
+    uiEvents?: UiEventEvidence[];
+    navigations?: NavigationEvidence[];
+    dbOperations?: DbOperationEvidence[];
+    stateOperations?: StateOperationEvidence[];
+    /** 2 once Build 08 evidence has been produced; absent = Build 05. */
+    schemaVersion?: number;
 }
 
 export interface RelationshipEvidence {

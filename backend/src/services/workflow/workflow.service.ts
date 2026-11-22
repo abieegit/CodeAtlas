@@ -14,12 +14,15 @@ import {
 
 import {
     EvidenceState,
+    EntryType,
     Workflow,
     WorkflowEdge,
     WorkflowPath,
     WorkflowStep,
     WorkflowSummary
 } from "./workflow.types";
+
+import { confidenceOf, scoreWorkflow, validateWorkflow } from "./ranking.service";
 
 /*
  * Hard limits: a large repository must not be able to make this service
@@ -295,6 +298,15 @@ export function buildWorkflows(
     const routeByKey = new Map(routes.map((entry) => [entry.key, entry]));
     const selfCallsTotal = selfCallCountFor(graph);
 
+    /* Build 08 — v2 when any file carries the new evidence. */
+    const evidenceVersion: "v2" | "v1" | "none" = graph.nodes.some(
+        (node) => node.workflowEvidence?.schemaVersion === 2
+    )
+        ? "v2"
+        : hasEvidence
+          ? "v1"
+          : "none";
+
     const inbound = new Set<string>();
 
     for (const relationship of graph.relationships) {
@@ -312,6 +324,7 @@ export function buildWorkflows(
         entityId: string;
         viaRouteKey?: string;
         heuristic: boolean;
+        entryType: EntryType;
     }
 
     const entries: EntryCandidate[] = [];
@@ -325,7 +338,8 @@ export function buildWorkflows(
                 entries.push({
                     entityId: entry.step.entityId,
                     viaRouteKey: entry.key,
-                    heuristic: false
+                    heuristic: false,
+                    entryType: "api_route"
                 });
             }
         }
@@ -359,7 +373,71 @@ export function buildWorkflows(
         }
 
         seenEntries.add(`${node.id}|`);
-        entries.push({ entityId: node.id, heuristic: true });
+        entries.push({
+            entityId: node.id,
+            heuristic: true,
+            entryType: "exported_callable"
+        });
+    }
+
+    /*
+     * Build 08 — user-facing entry points from the new evidence:
+     * a resolved JSX event handler, or a frontend route definition whose
+     * enclosing callable is a real graph entity.
+     */
+    for (const node of graph.nodes) {
+
+        if (node.type !== "File" || !node.workflowEvidence) {
+            continue;
+        }
+
+        for (const event of node.workflowEvidence.uiEvents ?? []) {
+
+            if (!event.handlerId) {
+                continue;
+            }
+
+            if (!scopeOk(nodesById.get(event.handlerId))) {
+                continue;
+            }
+
+            const key = `${event.handlerId}|ui:${event.filePath}:${event.line}`;
+
+            if (seenEntries.has(key)) {
+                continue;
+            }
+
+            seenEntries.add(key);
+            entries.push({
+                entityId: event.handlerId,
+                heuristic: false,
+                entryType: "ui_event"
+            });
+        }
+
+        for (const navigation of node.workflowEvidence.navigations ?? []) {
+
+            if (navigation.kind !== "route-def" || !navigation.callerId) {
+                continue;
+            }
+
+            if (!nodesById.has(navigation.callerId)) {
+                continue;
+            }
+
+            const key = `${navigation.callerId}|route:${navigation.targetPath}`;
+
+            if (seenEntries.has(key)) {
+                continue;
+            }
+
+            seenEntries.add(key);
+            entries.push({
+                entityId: navigation.callerId,
+                heuristic: false,
+                entryType: "frontend_route"
+            });
+        }
     }
 
     /* ---------------- build one workflow per entry ---------------- */
@@ -648,6 +726,122 @@ export function buildWorkflows(
             }
         }
 
+        /* ---------------- Build 08 evidence steps ---------------- */
+
+        for (const [ownerKey, ownerStep] of [...steps.entries()]) {
+
+            if (
+                !ownerStep.entityId ||
+                ownerStep.kind === "database" ||
+                ownerStep.kind === "state" ||
+                ownerStep.kind === "navigation"
+            ) {
+                continue;
+            }
+
+            const evidence = fileEvidenceOf(graph, ownerStep.filePath);
+
+            if (!evidence) {
+                continue;
+            }
+
+            const attach = (
+                key: string,
+                step: WorkflowStep,
+                kind: "db" | "state" | "navigation"
+            ): void => {
+
+                if (steps.has(key)) {
+                    return;
+                }
+
+                if (steps.size >= MAX_STEPS_PER_WORKFLOW) {
+                    truncated = true;
+                    return;
+                }
+
+                if (edges.length >= MAX_EDGES_PER_WORKFLOW) {
+                    truncated = true;
+                    return;
+                }
+
+                steps.set(key, step);
+                edges.push({
+                    from: ownerKey,
+                    to: key,
+                    kind,
+                    evidence: step.evidence
+                });
+
+                if (!mainKeys.includes(key)) {
+                    mainKeys.push(key);
+                }
+            };
+
+            for (const operation of evidence.dbOperations ?? []) {
+
+                if (operation.callerId !== ownerStep.entityId) {
+                    continue;
+                }
+
+                const key = `db:${operation.filePath}:${operation.method}:${operation.line}`;
+
+                attach(key, {
+                    key,
+                    label: `${operation.method}(${operation.model ?? "?"}) — ${operation.operation}`,
+                    kind: "database",
+                    entityId: operation.callerId,
+                    filePath: operation.filePath,
+                    line: operation.line,
+                    evidence: operation.modelResolved ? "resolved" : "ambiguous"
+                }, "db");
+            }
+
+            for (const operation of evidence.stateOperations ?? []) {
+
+                if (
+                    operation.callerId !== ownerStep.entityId ||
+                    operation.kind === "read"
+                ) {
+                    continue;
+                }
+
+                const key = `state:${operation.filePath}:${operation.stateName}:${operation.line}`;
+
+                attach(key, {
+                    key,
+                    label: `${operation.kind === "init" ? "state" : "set"} ${operation.stateName}`,
+                    kind: "state",
+                    entityId: operation.callerId,
+                    filePath: operation.filePath,
+                    line: operation.line,
+                    evidence: "resolved"
+                }, "state");
+            }
+
+            for (const navigation of evidence.navigations ?? []) {
+
+                if (
+                    navigation.callerId !== ownerStep.entityId ||
+                    navigation.kind === "route-def"
+                ) {
+                    continue;
+                }
+
+                const key = `nav:${navigation.filePath}:${navigation.targetPath}:${navigation.line}`;
+
+                attach(key, {
+                    key,
+                    label: `navigate ${navigation.targetPath || "(dynamic)"}`,
+                    kind: "navigation",
+                    entityId: navigation.callerId,
+                    filePath: navigation.filePath,
+                    line: navigation.line,
+                    evidence: navigation.targetStatic ? "resolved" : "ambiguous"
+                }, "navigation");
+            }
+        }
+
         /* ---------------- paths ---------------- */
 
         const hasTerminal = [...steps.values()].some(
@@ -690,6 +884,57 @@ export function buildWorkflows(
                 label: "Error path (source shows a throw)",
                 kind: "error",
                 stepKeys: [entryKey, ...errorKeys]
+            });
+        }
+
+        /* Build 08 — return / completion evidence. */
+        const returnKeys: string[] = [];
+
+        for (const step of [...steps.values()]) {
+
+            if (!step.entityId) {
+                continue;
+            }
+
+            const evidence = fileEvidenceOf(graph, step.filePath);
+            const unit = evidence?.units.find(
+                (entry) => entry.id === step.entityId
+            );
+
+            if (!unit || unit.returns.length === 0) {
+                continue;
+            }
+
+            const key = `return:${step.entityId}:${unit.returns[0]}`;
+
+            if (steps.has(key) || steps.size >= MAX_STEPS_PER_WORKFLOW) {
+                continue;
+            }
+
+            steps.set(key, {
+                key,
+                label: `return at line ${unit.returns[0]}`,
+                kind: "terminal",
+                entityId: step.entityId,
+                filePath: step.filePath,
+                line: unit.returns[0],
+                evidence: "resolved"
+            });
+            edges.push({
+                from: step.key,
+                to: key,
+                kind: "return",
+                evidence: "resolved"
+            });
+            returnKeys.push(key);
+        }
+
+        if (returnKeys.length > 0 && paths.length < MAX_PATHS_PER_WORKFLOW) {
+            paths.push({
+                id: "path:return",
+                label: "Return / completion path",
+                kind: "main",
+                stepKeys: [entryKey, ...returnKeys]
             });
         }
 
@@ -737,12 +982,18 @@ export function buildWorkflows(
                 `${httpBoundaries > 0 ? `, ${httpBoundaries} HTTP boundary${httpBoundaries === 1 ? "" : "ies"}` : ""}` +
                 `${hasTerminal ? ", error path evidence" : ""}.`,
             entryKey,
+            entryType: candidate.entryType,
             steps: [...steps.values()],
             edges,
             paths,
+            complete: !truncated,
+            truncation: {
+                truncated,
+                reasons: truncated ? ["traversal-budget"] : []
+            },
             provenance: {
                 graphFingerprint: workflowFingerprint(graph),
-                evidenceVersion: hasEvidence ? EVIDENCE_VERSION : "none",
+                evidenceVersion,
                 resolvedCalls,
                 unresolvedCalls: unresolvedTotal,
                 selfCalls: selfCallsTotal,
@@ -750,7 +1001,12 @@ export function buildWorkflows(
                 branchPoints,
                 truncated,
                 maxDepth: MAX_DEPTH,
-                maxSteps: MAX_STEPS_PER_WORKFLOW
+                maxSteps: MAX_STEPS_PER_WORKFLOW,
+                truncation: {
+                    truncated,
+                    reasons: truncated ? ["traversal-budget"] : []
+                },
+                complete: !truncated
             },
             refinement: {
                 state: "not-requested",
@@ -759,7 +1015,49 @@ export function buildWorkflows(
         });
     }
 
-    return workflows
+    /*
+     * Build 08 — evidence validation, dedupe, ranking. A workflow whose steps
+     * cannot be backed by the graph is dropped rather than shown.
+     */
+    const nodeIds = new Set(graph.nodes.map((node) => node.id));
+    const validated: Workflow[] = [];
+
+    for (const workflow of workflows) {
+        const result = validateWorkflow(workflow, nodeIds);
+        if (result.valid) {
+            validated.push(result.workflow);
+        }
+    }
+
+    const seenSignatures = new Set<string>();
+    const unique = validated.filter((workflow) => {
+
+        const signature = [
+            workflow.entryType ?? "",
+            workflow.entryKey,
+            ...workflow.steps.map((step) => step.entityId ?? step.key)
+        ].join("|");
+
+        if (seenSignatures.has(signature)) {
+            return false;
+        }
+
+        seenSignatures.add(signature);
+        return true;
+    });
+
+    /*
+     * Attach deterministic ranking metadata. The array keeps the legacy
+     * size ordering for API compatibility; the frontend ranks by
+     * `rankingScore` for workflow discovery.
+     */
+    const ranked = unique.map((workflow) => ({
+        ...workflow,
+        rankingScore: scoreWorkflow(workflow),
+        confidence: confidenceOf(workflow)
+    }));
+
+    return ranked
         .sort((a, b) => b.steps.length - a.steps.length)
         .slice(0, MAX_WORKFLOWS);
 }
@@ -778,7 +1076,14 @@ export function summarizeWorkflow(workflow: Workflow): WorkflowSummary {
             workflow.provenance.httpBoundaries > 0,
         branchCount: workflow.provenance.branchPoints,
         unresolvedCount: workflow.provenance.unresolvedCalls,
-        evidenceVersion: workflow.provenance.evidenceVersion
+        evidenceVersion: workflow.provenance.evidenceVersion,
+        entryType: workflow.entryType,
+        confidence: workflow.confidence,
+        rankingScore: workflow.rankingScore,
+        hasDatabaseOperation: workflow.steps.some(
+            (step) => step.kind === "database"
+        ),
+        truncated: workflow.provenance.truncated
     };
 }
 

@@ -8,7 +8,7 @@ import {
     buildWorkflows,
     summarizeWorkflow
 } from "../services/workflow/workflow.service";
-import { refineWorkflow } from "../services/workflow/refine.service";
+import { explainWorkflow, refineWorkflow } from "../services/workflow/refine.service";
 import type { Workflow } from "../services/workflow/workflow.types";
 
 function workflowIdOf(request: Request): string {
@@ -199,6 +199,68 @@ export async function postWorkflowRefinement(
         }
 
         response.json(await refineWorkflow(repository.id, workflow));
+
+    } catch (error) {
+
+        if (error instanceof LlmError) {
+            response.status(error.status).json({ error: error.message });
+            return;
+        }
+
+        next(error);
+    }
+}
+
+/**
+ * POST /api/workflows/<workflowId>/explain?repository=<id>
+ *
+ * Build 08 — validated, non-structural explanation. The deterministic
+ * workflow is the source of truth; a missing provider or invalid output
+ * returns a deterministic explanation rather than failing.
+ */
+export async function postWorkflowExplanation(
+    request: Request,
+    response: Response,
+    next: NextFunction
+): Promise<void> {
+
+    try {
+
+        const repository = request.repository;
+
+        if (!repository) {
+            response.status(404).json({
+                error: "No stored graph was found. Analyze it first."
+            });
+            return;
+        }
+
+        const workflowId = workflowIdOf(request);
+
+        if (workflowId === "") {
+            response.status(400).json({ error: "A workflow id is required." });
+            return;
+        }
+
+        const graph = await fetchGraph(repository.id);
+
+        if (graph.nodes.length === 0) {
+            response.status(404).json({
+                error: `No stored graph was found for repository "${repository.name}". Analyze it first.`
+            });
+            return;
+        }
+
+        const workflow = findWorkflow(repository.name, graph, workflowId);
+
+        if (!workflow) {
+            response.status(404).json({
+                error: `No workflow "${workflowId}" exists for repository "${repository.name}".`
+            });
+            return;
+        }
+
+        response.json(await explainWorkflow(repository.name, workflow));
 
     } catch (error) {
 

@@ -199,6 +199,9 @@ export function extractBoundaries(
     /* Identifiers that hold a router/app object in this file. */
     const routerNames = new Set<string>();
 
+    /* Build 08 — axios.create({ baseURL }) instances, name → baseURL. */
+    const axiosInstances = new Map<string, string>();
+
     traverse(ast, {
 
         VariableDeclarator(path) {
@@ -227,6 +230,36 @@ export function extractBoundaries(
                 ROUTER_FACTORIES.has(init.callee.name)
             ) {
                 routerNames.add(id.name);
+            }
+
+            /*
+             * `const api = axios.create({ baseURL: "/api" })` — remember the
+             * instance's static base URL so its requests can be prefixed.
+             */
+            if (
+                id.type === "Identifier" &&
+                init &&
+                init.type === "CallExpression" &&
+                init.callee.type === "MemberExpression" &&
+                init.callee.object.type === "Identifier" &&
+                init.callee.object.name === "axios" &&
+                init.callee.property.type === "Identifier" &&
+                init.callee.property.name === "create"
+            ) {
+                const config = init.arguments[0];
+
+                if (config && config.type === "ObjectExpression") {
+                    for (const property of config.properties) {
+                        if (
+                            property.type === "ObjectProperty" &&
+                            property.key.type === "Identifier" &&
+                            property.key.name === "baseURL" &&
+                            property.value.type === "StringLiteral"
+                        ) {
+                            axiosInstances.set(id.name, property.value.value);
+                        }
+                    }
+                }
             }
         },
 
@@ -416,11 +449,15 @@ export function extractBoundaries(
             const isFetch =
                 callee.type === "Identifier" && callee.name === "fetch";
 
+            const axiosObject = objectName(callee);
+            const isAxiosInstance =
+                axiosObject !== null && axiosInstances.has(axiosObject);
+
             const axiosStyle =
                 callee.type === "MemberExpression" &&
                 callee.property.type === "Identifier" &&
                 HTTP_METHODS.has(callee.property.name) &&
-                objectName(callee)?.toLowerCase() === "axios";
+                (axiosObject?.toLowerCase() === "axios" || isAxiosInstance);
 
             if (!isFetch && !axiosStyle) {
                 return;
@@ -432,6 +469,27 @@ export function extractBoundaries(
             }
 
             const built = urlFromNode(args[0] ?? null, constants);
+
+            let url = built.url;
+            const isStatic = built.isStatic;
+
+            /*
+             * Build 08 — prefix an axios-instance request with its static
+             * baseURL (only when it is not already an absolute URL and not
+             * already prefixed). Dynamic base URLs are left untouched.
+             */
+            if (
+                isAxiosInstance &&
+                isStatic &&
+                url !== "" &&
+                !/^https?:\/\//i.test(url)
+            ) {
+                const base = axiosInstances.get(axiosObject ?? "");
+
+                if (base && !url.startsWith(base)) {
+                    url = `${base.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
+                }
+            }
 
             let method = axiosStyle
                 ? (callee as { property: { name: string } }).property.name.toUpperCase()
@@ -454,8 +512,8 @@ export function extractBoundaries(
 
             requests.push({
                 method,
-                url: built.url,
-                urlStatic: built.isStatic,
+                url,
+                urlStatic: isStatic,
                 client: isFetch ? "fetch" : "axios",
                 callerId: enclosingCallableId(path, filePath),
                 line,

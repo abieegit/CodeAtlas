@@ -149,3 +149,26 @@ applied as **properties** on the assembled graph — never by deleting data:
 **Excluding during analysis** (ignored directories, unsupported extensions) means a file is absent
 from the graph entirely. **Hiding in the UI** means the file is still in Neo4j and the API, just
 not drawn. Filters are reversible and never delete graph data.
+
+## Build 08 additions (workflow evidence **v2**)
+
+Additive, **optional** fields on `File` nodes' `workflowEvidence`. No new node type and no new
+Neo4j relationship type: UI/DB/state/navigation and HTTP correlation are **workflow-level** steps
+and edges produced by the reconstruction engine, not graph edges.
+
+| Field | Contents |
+| --- | --- |
+| `uiEvents[]` | supported JSX handler bindings (`handler`, `handlerName`, `handlerId`, `componentName`, `line`) |
+| `navigations[]` | React Router route definitions / links / `navigate()` (`kind`, `targetPath`, `targetStatic`, `line`) |
+| `dbOperations[]` | supported Mongoose/MongoDB calls (`operation`, `method`, `model`, `modelResolved`, `line`) |
+| `stateOperations[]` | `useState` init / setter writes / reads (`kind`, `stateName`, `setterName`, `line`) |
+| `schemaVersion` | `2` when any Build-08 evidence exists; absent on older graphs |
+
+**DB detection is conservative** by design: a call is classified only when the receiver is a
+capitalised/model-bound identifier or `this` (instance methods), so `array.find(...)`,
+`map.create(...)` and similar are never reported as database access. An unresolved receiver is
+kept and marked `modelResolved: false` rather than guessed.
+
+**Compatibility.** Graphs without these fields stay `evidenceVersion "v1"` (Build 05) or `"none"`;
+reconstruction falls back to routes/calls/branches. `v2` evidence requires a re-analysis. A file
+is marked `schemaVersion: 2` only when it actually produced Build-08 evidence.

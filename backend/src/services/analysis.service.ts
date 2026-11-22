@@ -39,6 +39,11 @@ import { extractControlFlowUnits } from "../parser/control-flow.extractor";
 
 import { extractBoundaries } from "../parser/boundary.extractor";
 
+import { extractUiEvents } from "../parser/ui-event.extractor";
+import { extractNavigations } from "../parser/navigation.extractor";
+import { extractDatabaseOperations } from "../parser/database.extractor";
+import { extractStateOperations } from "../parser/state.extractor";
+
 import {
     GraphData,
     GraphNode,
@@ -228,6 +233,30 @@ export function analyzeRepository(
                 }
             );
 
+            const uiEvents = extractUiEvents(
+                parsedFile.ast,
+                parsedFile.context.filePath,
+                callableIds
+            );
+            const navigations = extractNavigations(
+                parsedFile.ast,
+                parsedFile.context.filePath
+            );
+            const dbOperations = extractDatabaseOperations(
+                parsedFile.ast,
+                parsedFile.context.filePath
+            );
+            const stateOperations = extractStateOperations(
+                parsedFile.ast,
+                parsedFile.context.filePath
+            );
+            const hasBuild08Evidence =
+                uiEvents.length +
+                    navigations.length +
+                    dbOperations.length +
+                    stateOperations.length >
+                0;
+
             fileNode.workflowEvidence = {
                 routes: boundaries.routes,
                 requests: boundaries.requests,
@@ -241,7 +270,13 @@ export function analyzeRepository(
                 unresolved: parsedFile.unresolved,
                 selfCalls: parsedFile.selfCalls,
                 external: boundaries.external,
-                truncated: boundaries.truncated
+                truncated: boundaries.truncated,
+                /* Build 08 evidence — schemaVersion only when it exists. */
+                uiEvents,
+                navigations,
+                dbOperations,
+                stateOperations,
+                schemaVersion: hasBuild08Evidence ? 2 : undefined
             };
 
         } catch (error) {

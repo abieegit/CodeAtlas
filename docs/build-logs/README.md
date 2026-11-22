@@ -14,20 +14,22 @@ This document is written in plain, natural language in three sections:
 2. **Every feature explained** — what each part of the product does, one by one.
 3. **The complete project workflow** — the full journey of one repository, start to finish.
 
-A note on current state: the project is at **Build 07 (upload-and-async-analysis)**. Uploads are
-now **asynchronous**: a logged-in user's ZIP is stored in **private Cloudflare R2 storage** and
-queued as a row in a PostgreSQL `analysis_jobs` table; a **separate worker process** claims the
-job, runs the existing analysis pipeline and persists the graph, while the dashboard shows the
-job's **real** status (surviving a refresh) before opening the finished graph. CodeAtlas remains
-multi-user (**Supabase Auth**, per-user repository ownership, Row Level Security). The old
-**Execution Flows** tab was removed in Build 05. Because the worker is a separate process, the
-in-memory graph fallback is per-process: **an asynchronously analysed graph is served from Neo4j**
-(the fallback still covers same-process synchronous use).
+A note on current state: the project is at **Build 08 (coremation-workflow-intelligence)**.
+Coremation now reconstructs meaningful business workflows from evidence beyond calls and routes:
+JSX UI events, frontend navigation, database operations and local React state — all statically
+extracted and persisted as additive workflow evidence (**v2**) on `File` nodes. Workflows are
+entry-classified (`ui_event` / `frontend_route` / `api_route` / `exported_callable`), evidence-
+validated, given a deterministic score and confidence, and can open the original source (read
+securely from the R2 archive) and produce a validated AI explanation. Uploads remain asynchronous
+(**Build 07**): private Cloudflare R2 + a PostgreSQL job queue + a separate worker. Accounts and
+ownership remain **Build 06** (Supabase Auth + PostgreSQL + RLS).
 
 **Build logs:** Build 01 `build-01-prototype-test01.md` · 02 `build-02-kg-relevance-ui.md` ·
 03 `build-03-graph-navigation.md` · 04 `build-04-analysis-reports.md` · 05 `build-05-coremation.md`
-(closed) · 06 `build-06-auth-and-ownership.md` (closed) · 07
-[`build-07-upload-and-async-analysis.md`](./build-07-upload-and-async-analysis.md) (current).
+(closed) · 06 `build-06-auth-and-ownership.md` (closed) · 07 `build-07-upload-and-async-analysis.md`
+(closed) · 08
+[`build-08-coremation-workflow-intelligence.md`](./build-08-coremation-workflow-intelligence.md)
+(current).
 
 ---
 
@@ -267,6 +269,21 @@ unreadable archive, or one with no supported files) are not retried. The dashboa
 persisted status (queued / processing / completed / failed) with its real stage, and resumes
 tracking after a refresh — never a simulated progress bar. There is **no Redis or other queue
 infrastructure**; PostgreSQL is the queue.
+
+### 2.15 Workflow evidence v2, ranking and source navigation (Build 08)
+Coremation's source of evidence is extended with **JSX UI events**, **frontend navigation**
+(React Router / `navigate`), **Mongoose/MongoDB operations** and **local `useState`** — extracted
+statically and stored as optional evidence on `File` nodes (`schemaVersion: 2` only when present;
+older graphs stay `v1`/`none`). Workflows are now entry-classified (`ui_event`, `frontend_route`,
+`api_route`, `exported_callable`), can include database/state/navigation steps and a
+return/completion path, are deduplicated and **evidence-validated** (a step whose entity is not in
+the graph is dropped, never shown). Each workflow carries a deterministic `rankingScore` and an
+evidence-derived `confidence`; the discovery panel shows the top three with **Show more**. A step
+can **open its source** through an ownership-checked endpoint that serves only files present in
+that repository's analysed graph (read from the private R2 archive), and an optional, validated
+**AI explanation** may describe — but never alter — the deterministic workflow. DB detection is
+deliberately conservative so unrelated `find`/`create`/`save` methods are not mistaken for
+database access.
 
 ---
 

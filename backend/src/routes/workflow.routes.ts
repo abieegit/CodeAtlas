@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
     getWorkflow,
     listWorkflows,
+    postWorkflowExplanation,
     postWorkflowRefinement
 } from "../controllers/workflow.controller";
 
@@ -24,6 +25,12 @@ router.post(
     requireAuth,
     requireOwnedRepository,
     postWorkflowRefinement
+);
+router.post(
+    "/workflows/:workflowId/explain",
+    requireAuth,
+    requireOwnedRepository,
+    postWorkflowExplanation
 );
 
 export default router;

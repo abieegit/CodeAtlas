@@ -365,3 +365,92 @@ export function clearWorkflowCaches(): void {
     workflowCache.clear();
     refinementCache.clear();
 }
+
+/* ---------------------------------------------------------------------
+ * Build 08 — source navigation + AI explanation
+ * ------------------------------------------------------------------ */
+
+export interface SourceSlice {
+    path: string;
+    startLine: number;
+    endLine: number;
+    lines: string[];
+}
+
+/** Reads a bounded slice of a source file from the repository archive. */
+export async function fetchSource(
+    repositoryId: string,
+    filePath: string,
+    startLine: number,
+    endLine: number
+): Promise<SourceSlice> {
+
+    const query = new URLSearchParams({
+        path: filePath,
+        start: String(startLine),
+        end: String(endLine)
+    });
+
+    const response = await fetch(
+        `${BASE}/repositories/${encodeURIComponent(repositoryId)}/source?${query.toString()}`,
+        { headers: await authorizationHeaders() }
+    );
+
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not load the source file"));
+    }
+
+    return response.json();
+}
+
+export interface WorkflowExplanation {
+    state: "applied" | "unavailable" | "rejected";
+    summary: string;
+    steps: Array<{ key: string; explanation: string }>;
+    outcomes: string;
+    model?: string;
+    generatedAt: string;
+    note?: string;
+}
+
+const explanationCache = new Map<string, WorkflowExplanation>();
+
+/** Validated, non-structural AI explanation (cached per workflow fingerprint). */
+export async function explainWorkflow(
+    repository: string,
+    workflow: Workflow
+): Promise<WorkflowExplanation> {
+
+    const cacheKey = [
+        repository,
+        workflow.id,
+        workflow.provenance.graphFingerprint
+    ].join("|");
+
+    const cached = explanationCache.get(cacheKey);
+
+    if (cached) {
+        return cached;
+    }
+
+    const response = await fetch(
+        `${BASE}/workflows/${encodeURIComponent(workflow.id)}/explain` +
+            `?repository=${encodeURIComponent(repository)}`,
+        { method: "POST", headers: await authorizationHeaders() }
+    );
+
+    if (!response.ok) {
+        throw new Error(await readError(response, "Explanation failed"));
+    }
+
+    const explanation = (await response.json()) as WorkflowExplanation;
+
+    explanationCache.set(cacheKey, explanation);
+
+    return explanation;
+}
+
+/** Clears cached explanations (after a new analysis). */
+export function clearExplanationCache(): void {
+    explanationCache.clear();
+}

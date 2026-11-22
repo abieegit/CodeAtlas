@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+    explainWorkflow,
+    fetchSource,
     fetchWorkflow,
     fetchWorkflows,
     refineWorkflow
 } from "../api";
+import type { WorkflowExplanation } from "../api";
 import {
     advance,
     canvasSize,
@@ -54,6 +57,19 @@ export default function CoremationView({ repository }: { repository: string }) {
     const [status, setStatus] = useState<Status>("loading");
     const [message, setMessage] = useState("");
     const [refining, setRefining] = useState(false);
+
+    /* Build 08 — discovery, source navigation and explanation. */
+    const [showAll, setShowAll] = useState(false);
+    const [source, setSource] = useState<{
+        startLine: number;
+        lines: string[];
+    } | null>(null);
+    const [sourceBusy, setSourceBusy] = useState(false);
+    const [sourceError, setSourceError] = useState("");
+    const [explanation, setExplanation] =
+        useState<WorkflowExplanation | null>(null);
+    const [explainBusy, setExplainBusy] = useState(false);
+    const [explainError, setExplainError] = useState("");
 
     const frameRef = useRef<number | null>(null);
     const lastTickRef = useRef(0);
@@ -119,6 +135,9 @@ export default function CoremationView({ repository }: { repository: string }) {
                 }
 
                 setWorkflow(loaded);
+
+                setExplanation(null);
+                setSource(null);
 
                 const path = preferredPath(loaded);
 
@@ -259,6 +278,62 @@ export default function CoremationView({ repository }: { repository: string }) {
 
     }, [repository, workflow]);
 
+    /* Build 08 — read the selected step's source from the archive. */
+    const openSource = useCallback(async () => {
+
+        const step = workflow?.steps.find(
+            (entry) => entry.key === selectedKey
+        );
+
+        if (!step) {
+            return;
+        }
+
+        setSourceBusy(true);
+        setSourceError("");
+        setSource(null);
+
+        try {
+
+            const start = Math.max(1, step.line - 3);
+            const end = step.line + 30;
+            const slice = await fetchSource(
+                repository,
+                step.filePath,
+                start,
+                end
+            );
+
+            setSource({ startLine: slice.startLine, lines: slice.lines });
+
+        } catch (error) {
+            setSourceError((error as Error).message);
+        } finally {
+            setSourceBusy(false);
+        }
+
+    }, [repository, workflow, selectedKey]);
+
+    /* Build 08 — validated, non-structural AI explanation. */
+    const explain = useCallback(async () => {
+
+        if (!workflow) {
+            return;
+        }
+
+        setExplainBusy(true);
+        setExplainError("");
+
+        try {
+            setExplanation(await explainWorkflow(repository, workflow));
+        } catch (error) {
+            setExplainError((error as Error).message);
+        } finally {
+            setExplainBusy(false);
+        }
+
+    }, [repository, workflow]);
+
     /* ---------------- derived render data ---------------- */
 
     const positions = useMemo(
@@ -331,7 +406,10 @@ export default function CoremationView({ repository }: { repository: string }) {
                 </p>
 
                 <ul className="space-y-1">
-                    {(list?.workflows ?? []).map((entry) => (
+                    {(showAll
+                        ? list?.workflows ?? []
+                        : (list?.workflows ?? []).slice(0, 3)
+                    ).map((entry) => (
                         <li key={entry.id}>
                             <button
                                 className={
@@ -348,16 +426,54 @@ export default function CoremationView({ repository }: { repository: string }) {
                                     {entry.hasHttpBoundary ? " · HTTP" : ""}
                                     {entry.branchCount > 0 ? ` · ${entry.branchCount} branches` : ""}
                                 </span>
+                                <span className="mt-0.5 flex flex-wrap gap-1 text-[9px] text-neutral-500">
+                                    {entry.entryType && (
+                                        <span className="rounded border border-neutral-800 px-1">
+                                            {entry.entryType}
+                                        </span>
+                                    )}
+                                    {entry.confidence && (
+                                        <span className="rounded border border-neutral-800 px-1">
+                                            {entry.confidence} confidence
+                                        </span>
+                                    )}
+                                    {entry.hasDatabaseOperation && (
+                                        <span className="rounded border border-neutral-800 px-1">
+                                            DB
+                                        </span>
+                                    )}
+                                </span>
                             </button>
                         </li>
                     ))}
                 </ul>
+
+                {(list?.workflows.length ?? 0) > 3 && (
+                    <button
+                        className="mt-2 w-full rounded border border-neutral-800 px-2 py-1 text-[11px] text-neutral-400 hover:border-neutral-600 hover:text-white"
+                        onClick={() => setShowAll((value) => !value)}
+                    >
+                        {showAll
+                            ? "Show less"
+                            : `Show more (${(list?.workflows.length ?? 0) - 3})`}
+                    </button>
+                )}
 
                 <p className="mt-3 text-[10px] leading-snug text-neutral-600">
                     Statically reconstructed candidates. A moving marker is a
                     simulated traversal of a candidate path — not a captured
                     runtime request.
                 </p>
+
+                {workflow.provenance.truncated && (
+                    <p
+                        role="note"
+                        className="mt-2 rounded border border-amber-900/60 bg-amber-950/30 px-2 py-1 text-[10px] leading-snug text-amber-400"
+                    >
+                        Truncated: this workflow reached a traversal budget and
+                        is not complete.
+                    </p>
+                )}
             </aside>
 
             {/* diagram + controls */}
@@ -409,6 +525,13 @@ export default function CoremationView({ repository }: { repository: string }) {
                         disabled={refining}
                     >
                         {refining ? "Refining…" : "Improve labels (AI)"}
+                    </button>
+                    <button
+                        className={buttonClass}
+                        onClick={() => void explain()}
+                        disabled={explainBusy}
+                    >
+                        {explainBusy ? "Explaining…" : "Explain (AI)"}
                     </button>
                 </div>
 
@@ -606,17 +729,66 @@ export default function CoremationView({ repository }: { repository: string }) {
                             </div>
                         </dl>
 
+                        <div className="space-y-1 border-t border-neutral-800 pt-2">
+                            <button
+                                className={buttonClass}
+                                onClick={() => void openSource()}
+                                disabled={sourceBusy}
+                            >
+                                {sourceBusy ? "Loading source…" : "Open source"}
+                            </button>
+
+                            {sourceError !== "" && (
+                                <p role="alert" className="text-[10px] text-red-400">
+                                    {sourceError}
+                                </p>
+                            )}
+
+                            {source && (
+                                <pre className="max-h-48 overflow-auto rounded border border-neutral-800 bg-neutral-950 p-2 text-[10px] leading-snug text-neutral-300">
+                                    {source.lines
+                                        .map(
+                                            (line, index) =>
+                                                `${source.startLine + index}: ${line}`
+                                        )
+                                        .join("\n")}
+                                </pre>
+                            )}
+                        </div>
+
                         <p className="text-[10px] leading-snug text-neutral-600">
-                            The uploaded archive is not retained after analysis,
-                            so the file itself cannot be opened here. The
-                            reference above is where the source was when it was
-                            analysed.
+                            Source is read from the uploaded archive after an
+                            ownership check; only files present in the analysed
+                            graph can be opened.
                         </p>
                     </div>
                 ) : (
                     <p className="text-xs text-neutral-500">
                         Select a step to inspect its evidence.
                     </p>
+                )}
+
+                {explainError !== "" && (
+                    <p role="alert" className="mt-2 text-[10px] text-red-400">
+                        {explainError}
+                    </p>
+                )}
+
+                {explanation && (
+                    <div className="mt-2 space-y-1 border-t border-neutral-800 pt-2 text-[10px]">
+                        <p className="uppercase tracking-wide text-neutral-500">
+                            Explanation
+                        </p>
+                        <p className="text-[11px] text-neutral-300">
+                            {explanation.summary}
+                        </p>
+                        <p className="text-neutral-500">{explanation.outcomes}</p>
+                        <p className="text-neutral-600">
+                            {explanation.state === "applied"
+                                ? "AI wording only — structure from static analysis."
+                                : "Deterministic explanation (model unavailable)."}
+                        </p>
+                    </div>
                 )}
 
                 <div className="mt-4 space-y-1 border-t border-neutral-800 pt-3 text-[10px] text-neutral-500">

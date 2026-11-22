@@ -62,7 +62,12 @@ const EMPTY_EVIDENCE_JSON = JSON.stringify({
     units: [],
     unresolved: [],
     external: [],
-    truncated: true
+    truncated: true,
+    uiEvents: [],
+    navigations: [],
+    dbOperations: [],
+    stateOperations: [],
+    schemaVersion: 2
 });
 
 function serializeWorkflowEvidence(
@@ -108,7 +113,24 @@ function parseWorkflowEvidence(
                 : [],
             selfCalls: Array.isArray(parsed.selfCalls) ? parsed.selfCalls : [],
             external: Array.isArray(parsed.external) ? parsed.external : [],
-            truncated: parsed.truncated === true
+            truncated: parsed.truncated === true,
+            /* Build 08 — optional; absent on older graphs. */
+            uiEvents: Array.isArray(parsed.uiEvents)
+                ? parsed.uiEvents
+                : [],
+            navigations: Array.isArray(parsed.navigations)
+                ? parsed.navigations
+                : [],
+            dbOperations: Array.isArray(parsed.dbOperations)
+                ? parsed.dbOperations
+                : [],
+            stateOperations: Array.isArray(parsed.stateOperations)
+                ? parsed.stateOperations
+                : [],
+            schemaVersion:
+                typeof parsed.schemaVersion === "number"
+                    ? parsed.schemaVersion
+                    : undefined
         };
 
     } catch {
