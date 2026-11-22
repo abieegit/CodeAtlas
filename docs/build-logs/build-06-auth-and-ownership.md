@@ -91,7 +91,7 @@ The change is **additive**. The analysis pipeline is untouched.
 - `frontend/.env.example` — frontend env placeholders.
 
 **Database / docs**
-- `supabase/migrations/0001_build06_auth_and_ownership.sql` — schema, triggers, RLS.
+- `backend/supabase/migrations/0001_build06_auth_and_ownership.sql` — schema, triggers, RLS.
 - `docs/build-logs/build-06-auth-and-ownership.md` — this log.
 
 ## 5. Modified files
@@ -132,7 +132,7 @@ The change is **additive**. The analysis pipeline is untouched.
 
 ## 6. Database schema
 
-`supabase/migrations/0001_build06_auth_and_ownership.sql`:
+`backend/supabase/migrations/0001_build06_auth_and_ownership.sql`:
 
 **`public.profiles`** — `id uuid pk → auth.users(id) on delete cascade`, `full_name text`,
 `avatar_url text`, `created_at`, `updated_at`.
@@ -307,7 +307,7 @@ migration is applied and both tables exist. All auth/ownership resolve and route
    copy the **Project URL**, the **Publishable key** (`sb_publishable_...`), and the **Secret key**
    (`sb_secret_...`).
 2. **Apply the migration** — it is generated but **not** auto-applied. Two ways:
-   - **SQL editor:** open `supabase/migrations/0001_build06_auth_and_ownership.sql`, copy the whole
+   - **SQL editor:** open `backend/supabase/migrations/0001_build06_auth_and_ownership.sql`, copy the whole
      file, paste it into the dashboard's SQL editor, and Run.
    - **CLI:** `supabase link --project-ref <ref>` then `supabase db push`.
    Confirm `profiles` and `repositories` exist with RLS enabled (the gated integration test

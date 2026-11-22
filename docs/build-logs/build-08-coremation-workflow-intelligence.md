@@ -82,6 +82,8 @@ explainWorkflow), `components/CoremationView.tsx` (discovery, badges, source pan
   `state`, `navigation`; edge kinds gain `db`, `state`, `navigation`. Existing fields unchanged.
 - New endpoints: `GET /api/repositories/:id/source`, `POST /api/workflows/:id/explain`.
 - `GET/POST /api/workflows*` routes unchanged.
+- **Note:** the SQL migrations were relocated during this build to
+  `backend/supabase/migrations/` (from the old root `supabase/migrations/`); apply them from there.
 
 ## 5. Tests executed and actual results
 

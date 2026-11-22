@@ -63,7 +63,7 @@ Worker (node dist/worker.js) ─────────────────
 
 **Created (frontend / db / docs)**
 - `frontend/src/components/JobStatusPanel.tsx` (+ `JobStatusPanel.test.tsx`).
-- `supabase/migrations/0002_build07_async_analysis.sql`.
+- `backend/supabase/migrations/0002_build07_async_analysis.sql`.
 - `docs/build-logs/build-07-upload-and-async-analysis.md`.
 
 **Modified (backend)**
@@ -84,7 +84,7 @@ Worker (node dist/worker.js) ─────────────────
 
 ## 4. Database migration details
 
-`supabase/migrations/0002_build07_async_analysis.sql` (additive; **not applied by the assistant**):
+`backend/supabase/migrations/0002_build07_async_analysis.sql` (additive; **not applied by the assistant**):
 
 - **New table `analysis_jobs`** — `id`, `repository_id` (FK, cascade), `user_id` (FK, cascade),
   `status` (pending/processing/completed/failed), `progress` (0–100), `stage`, `error_message`,
