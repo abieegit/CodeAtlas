@@ -14,22 +14,19 @@ This document is written in plain, natural language in three sections:
 2. **Every feature explained** — what each part of the product does, one by one.
 3. **The complete project workflow** — the full journey of one repository, start to finish.
 
-A note on current state: the project is at **Build 08 (coremation-workflow-intelligence)**.
-Coremation now reconstructs meaningful business workflows from evidence beyond calls and routes:
-JSX UI events, frontend navigation, database operations and local React state — all statically
-extracted and persisted as additive workflow evidence (**v2**) on `File` nodes. Workflows are
-entry-classified (`ui_event` / `frontend_route` / `api_route` / `exported_callable`), evidence-
-validated, given a deterministic score and confidence, and can open the original source (read
-securely from the R2 archive) and produce a validated AI explanation. Uploads remain asynchronous
-(**Build 07**): private Cloudflare R2 + a PostgreSQL job queue + a separate worker. Accounts and
-ownership remain **Build 06** (Supabase Auth + PostgreSQL + RLS).
+A note on current state: the project is at **Build 8.1 (coremation-journeys)**. Coremation now
+presents **business journeys** in plain language — a right-hand list of real user journeys, an
+animated centre view, and per-step sentences ("Creates an order", "Saves the Order", "Opens
+receipt") — with technical call paths collapsed under "More technical paths". The underlying
+evidence is **v2** on `File` nodes (JSX UI events, frontend navigation, database operations, local
+React state), and journeys are entry-classified, evidence-validated and ranked with a deterministic
+score. Uploads remain asynchronous (**Build 07**); accounts and ownership remain **Build 06**.
 
 **Build logs:** Build 01 `build-01-prototype-test01.md` · 02 `build-02-kg-relevance-ui.md` ·
 03 `build-03-graph-navigation.md` · 04 `build-04-analysis-reports.md` · 05 `build-05-coremation.md`
 (closed) · 06 `build-06-auth-and-ownership.md` (closed) · 07 `build-07-upload-and-async-analysis.md`
-(closed) · 08
-[`build-08-coremation-workflow-intelligence.md`](./build-08-coremation-workflow-intelligence.md)
-(current).
+(closed) · 08 `build-08-coremation-workflow-intelligence.md` (closed) · 8.1
+[`build-8.1-coremation-journeys.md`](./build-8.1-coremation-journeys.md) (current).
 
 ---
 
@@ -284,6 +281,18 @@ that repository's analysed graph (read from the private R2 archive), and an opti
 **AI explanation** may describe — but never alter — the deterministic workflow. DB detection is
 deliberately conservative so unrelated `find`/`create`/`save` methods are not mistaken for
 database access.
+
+### 2.16 Business-journey explorer (Build 8.1)
+Coremation's interface is now a journey explorer, not a call-path viewer. The app sidebar stays on
+the left; the **selected journey** fills the centre and the **3–5 discovered journeys** sit on the
+right. All technical vocabulary is removed from the default view (no entry types, step badges,
+evidence, confidence or graph limits). Steps are described in plain sentences derived from the code
+(`frontend/src/coreFlow.ts`): a route becomes "Creates an order", a database call "Saves the Order",
+a navigation "Opens receipt", and a conditional step shows "If …". The journey animates automatically
+with a single **Replay** action, a selected step shows a one-line explanation plus **View code**
+(the secure source endpoint), and pure utility call chains are tucked under a collapsed **More
+technical paths** section. One subtle honesty line states the view is reconstructed from code, not a
+live recording. The Change Impact Analysis feature follows in Build 8.2.
 
 ---
 

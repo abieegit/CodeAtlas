@@ -284,10 +284,12 @@ describe("App Coremation tab (Build 05)", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Coremation" }));
 
-        expect(await screen.findByText("connect — call path")).toBeInTheDocument();
         expect(
-            await screen.findByText(/simulated traversal of a candidate path/i)
-        ).toBeInTheDocument();
+            (await screen.findAllByText("Connect")).length
+        ).toBeGreaterThan(0);
+        expect(
+            (await screen.findAllByText(/not a live user recording/i)).length
+        ).toBeGreaterThan(0);
         expect(fetchWorkflows).toHaveBeenCalledWith("demo");
     });
 
@@ -299,7 +301,7 @@ describe("App Coremation tab (Build 05)", () => {
         await analyze(makeGraph());
 
         fireEvent.click(screen.getByRole("button", { name: "Coremation" }));
-        await screen.findByText("connect — call path");
+        await screen.findAllByText("Connect");
 
         fireEvent.click(screen.getByRole("button", { name: "Knowledge Graph" }));
 
