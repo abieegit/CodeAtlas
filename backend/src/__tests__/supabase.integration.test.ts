@@ -16,10 +16,10 @@ import { env } from "../config/env";
  * client (`vi.mock`) — a green run of those proves the wiring, not that a
  * real project or the migration exists.
  *
- * If this test FAILS with a "relation does not exist" error, the migration
- * has not been applied yet: run
- * `supabase/migrations/0001_build06_auth_and_ownership.sql` in the Supabase
- * SQL editor (see the Build 06 log, "Manual setup instructions").
+ * If this test FAILS with a "relation does not exist" error, the migrations
+ * have not been applied yet: run `backend/supabase/migrations/0001_…sql` and
+ * `backend/supabase/migrations/0002_…sql` in the Supabase SQL editor (see the
+ * build logs, "Manual setup").
  */
 
 const configured = Boolean(env.supabase.url && env.supabase.secretKey);
