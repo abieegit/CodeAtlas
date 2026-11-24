@@ -57,7 +57,7 @@ cd frontend && npm test && npx tsc -p tsconfig.json --noEmit && npm run build
 
 | Path | What it is |
 | --- | --- |
-| [`docs/build-logs/README.md`](docs/build-logs/README.md) | **The master system flow document** (the one to read), plus per-build logs Build 01 → 08.1 (08.1 open) |
+| [`docs/build-logs/README.md`](docs/build-logs/README.md) | **The master system flow document** (the one to read), plus per-build logs Build 01 → 08.2 (08.2 open) |
 | [`CodeAtlas_F1_System_Guide.txt`](CodeAtlas_F1_System_Guide.txt) | File-by-file walkthrough of the whole codebase |
 | [`docs/graph-model.md`](docs/graph-model.md) | Node types, id scheme, relationships, provenance |
 | [`docs/diagrams/D1/`](docs/diagrams/D1/README.md) | Use case, architecture, class, ERD (Mermaid) — round 1 |

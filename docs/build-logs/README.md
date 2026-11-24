@@ -14,19 +14,18 @@ This document is written in plain, natural language in three sections:
 2. **Every feature explained** — what each part of the product does, one by one.
 3. **The complete project workflow** — the full journey of one repository, start to finish.
 
-A note on current state: the project is at **Build 8.1 (coremation-journeys)**. Coremation now
-presents **business journeys** in plain language — a right-hand list of real user journeys, an
-animated centre view, and per-step sentences ("Creates an order", "Saves the Order", "Opens
-receipt") — with technical call paths collapsed under "More technical paths". The underlying
-evidence is **v2** on `File` nodes (JSX UI events, frontend navigation, database operations, local
-React state), and journeys are entry-classified, evidence-validated and ranked with a deterministic
-score. Uploads remain asynchronous (**Build 07**); accounts and ownership remain **Build 06**.
+A note on current state: the project is at **Build 8.2 (coremation journeys)**. Coremation now
+reconstructs **business journeys** — each a set of business stages (user action, processing,
+backend, data, decision, outcome) grouped from the stored evidence, with stage edges, branches and
+a completeness flag. The UI is a full-size, pannable/zoomable concept map with clickable stage cards
+and an explanation card (Before/After, evidence, secure source view). A validated, optional Groq
+layer may re-word journeys/stages but never changes structure. Per-build history below.
 
 **Build logs:** Build 01 `build-01-prototype-test01.md` · 02 `build-02-kg-relevance-ui.md` ·
 03 `build-03-graph-navigation.md` · 04 `build-04-analysis-reports.md` · 05 `build-05-coremation.md`
 (closed) · 06 `build-06-auth-and-ownership.md` (closed) · 07 `build-07-upload-and-async-analysis.md`
-(closed) · 08 `build-08-coremation-workflow-intelligence.md` (closed) · 8.1
-[`build-8.1-coremation-journeys.md`](./build-8.1-coremation-journeys.md) (current).
+(closed) · 08 `build-08-coremation-workflow-intelligence.md` (closed) · 8.1 `build-8.1-coremation-journeys.md` (closed) · 8.2
+[`build-8.2-coremation-journeys-engine.md`](./build-8.2-coremation-journeys-engine.md) (current).
 
 ---
 
@@ -293,6 +292,18 @@ with a single **Replay** action, a selected step shows a one-line explanation pl
 (the secure source endpoint), and pure utility call chains are tucked under a collapsed **More
 technical paths** section. One subtle honesty line states the view is reconstructed from code, not a
 live recording. The Change Impact Analysis feature follows in Build 8.2.
+
+### 2.17 Business-journey engine and concept map (Build 8.2)
+Coremation now builds **journeys**, not just call paths. `backend/src/services/workflow/journey.service.ts`
+groups each workflow's ordered steps into business stages (`user_action`, `processing`, `backend`,
+`data`, `decision`, `outcome`), draws stage edges and branches, and merges separate workflows only
+when they share at least two real graph entities (merged journeys are marked `partial`).
+`journey-validation.ts` drops any stage whose entity is not in the graph, and `GET /api/journeys` /
+`/api/journeys/:id` expose the result (ownership-checked). An optional Groq layer
+(`journey-presentation.service.ts`) may re-word existing stage ids and never alters structure, with a
+deterministic fallback. The frontend renders a full-size, pannable/zoomable SVG concept map with
+auto-play + Replay, large stage cards, branch edges, and a click-through explanation card showing
+Before/After, evidence and secure source access.
 
 ---
 

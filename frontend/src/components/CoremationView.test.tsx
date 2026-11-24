@@ -3,130 +3,88 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CoremationView from "./CoremationView";
 
-import type { Workflow, WorkflowListResponse } from "../workflow";
+import type { JourneyListResponse } from "../workflow";
 
 /*
- * Build 8.1 — business-journey explorer. Tests the plain-language journey
- * list, the step sentences, the secure "View code" action and that technical
- * terminology is gone from the default experience.
+ * Build 8.2 — journey concept map. Covers rendering, node selection, the
+ * explanation card, secure source access, partial/empty states and the
+ * minimal controls.
  */
 
 vi.mock("../api", () => ({
-    fetchWorkflows: vi.fn(),
-    fetchWorkflow: vi.fn(),
+    fetchJourneys: vi.fn(),
     fetchSource: vi.fn()
 }));
 
-import { fetchSource, fetchWorkflow, fetchWorkflows } from "../api";
+import { fetchJourneys, fetchSource } from "../api";
 
-const fetchWorkflowsMock = vi.mocked(fetchWorkflows);
-const fetchWorkflowMock = vi.mocked(fetchWorkflow);
+const fetchJourneysMock = vi.mocked(fetchJourneys);
 const fetchSourceMock = vi.mocked(fetchSource);
+
+const journey = {
+    id: "journey:login",
+    repository: "demo",
+    title: "Log in",
+    description: "Login → Check account → Dashboard",
+    stages: [
+        {
+            id: "stage:0",
+            label: "Login",
+            description: "The user signs in",
+            category: "user_action",
+            evidenceRefs: [
+                { kind: "entity", id: "function:src/login.ts:login", filePath: "src/login.ts", line: 2 }
+            ],
+            sourceReferences: [{ filePath: "src/login.ts", startLine: 2, endLine: 10 }]
+        },
+        {
+            id: "stage:1",
+            label: "Check account",
+            description: "The account is verified",
+            category: "decision",
+            evidenceRefs: [
+                { kind: "entity", id: "function:src/login.ts:check", filePath: "src/login.ts", line: 12 }
+            ],
+            sourceReferences: [{ filePath: "src/login.ts", startLine: 12, endLine: 20 }]
+        },
+        {
+            id: "stage:2",
+            label: "Dashboard",
+            description: "The dashboard opens",
+            category: "outcome",
+            evidenceRefs: [
+                { kind: "entity", id: "function:src/dashboard.ts:show", filePath: "src/dashboard.ts", line: 1 }
+            ],
+            sourceReferences: [{ filePath: "src/dashboard.ts", startLine: 1, endLine: 5 }]
+        }
+    ],
+    edges: [
+        { id: "e0", sourceStageId: "stage:0", targetStageId: "stage:1", relationshipType: "call", provenance: [] },
+        { id: "e1", sourceStageId: "stage:1", targetStageId: "stage:2", relationshipType: "navigation", provenance: [] }
+    ],
+    branches: [],
+    provenance: [],
+    completeness: "complete",
+    confidence: "high",
+    workflowIds: ["wf:login"],
+    evidenceVersion: "v2"
+};
 
 const list = {
     repository: "demo",
     evidenceVersion: "v2",
-    count: 2,
-    workflows: [
-        {
-            id: "order",
-            title: "createOrder — call path",
-            entryLabel: "POST /api/orders",
-            entryType: "api_route",
-            stepCount: 3,
-            pathCount: 1,
-            hasHttpBoundary: false,
-            branchCount: 0,
-            unresolvedCount: 0,
-            evidenceVersion: "v2",
-            rankingScore: 50
-        },
-        {
-            id: "calc",
-            title: "calcPrices — call path",
-            entryLabel: "calcPrices",
-            entryType: "exported_callable",
-            stepCount: 2,
-            pathCount: 1,
-            hasHttpBoundary: false,
-            branchCount: 0,
-            unresolvedCount: 0,
-            evidenceVersion: "v2",
-            rankingScore: 10
-        }
-    ]
-} as unknown as WorkflowListResponse;
-
-const workflow = {
-    id: "order",
-    repository: "demo",
-    title: "createOrder — call path",
-    description: "Statically reconstructed candidate path.",
-    entryKey: "route:1",
-    steps: [
-        {
-            key: "route:1",
-            label: "POST /api/orders",
-            kind: "route",
-            entityId: "function:orders.ts:createOrder",
-            filePath: "routes/orders.ts",
-            line: 5,
-            evidence: "resolved"
-        },
-        {
-            key: "db:1",
-            label: "create(Order) — create",
-            kind: "database",
-            entityId: "function:orders.ts:createOrder",
-            filePath: "routes/orders.ts",
-            line: 8,
-            evidence: "resolved"
-        },
-        {
-            key: "nav:1",
-            label: "navigate /receipt",
-            kind: "navigation",
-            entityId: "function:orders.ts:createOrder",
-            filePath: "routes/orders.ts",
-            line: 10,
-            evidence: "resolved"
-        }
-    ],
-    edges: [
-        { from: "route:1", to: "db:1", kind: "call", evidence: "resolved" },
-        { from: "db:1", to: "nav:1", kind: "navigation", evidence: "resolved" }
-    ],
-    paths: [
-        {
-            id: "path:main",
-            label: "Main path",
-            kind: "main",
-            stepKeys: ["route:1", "db:1", "nav:1"]
-        }
-    ],
-    provenance: {
-        graphFingerprint: "x",
-        evidenceVersion: "v2",
-        resolvedCalls: 2,
-        unresolvedCalls: 0,
-        selfCalls: 0,
-        httpBoundaries: 0,
-        branchPoints: 0,
-        truncated: false,
-        maxDepth: 10,
-        maxSteps: 24
-    },
-    refinement: { state: "not-requested" }
-} as unknown as Workflow;
+    count: 1,
+    journeys: [journey]
+} as unknown as JourneyListResponse;
 
 beforeEach(() => {
     vi.clearAllMocks();
-    fetchWorkflowsMock.mockResolvedValue(list);
-    fetchWorkflowMock.mockResolvedValue(workflow);
+    vi.useRealTimers();
+    fetchJourneysMock.mockResolvedValue(list);
     fetchSourceMock.mockResolvedValue({
-        path: "routes/orders.ts",
-        startLine: 5,
-        endLine: 7,
+        path: "src/login.ts",
+        startLine: 2,
+        endLine: 4,
         lines: ["a", "b", "c"]
     });
 });
@@ -135,82 +93,82 @@ afterEach(() => {
     cleanup();
 });
 
-describe("Build 8.1 — Coremation journey explorer", () => {
+describe("Build 8.2 — journey concept map", () => {
 
-    it("shows the selected journey in plain language", async () => {
+    it("renders the journey and its business stages in plain language", async () => {
         render(<CoremationView repository="demo" />);
 
         expect(
-            (await screen.findAllByText(/Creates an order/)).length
+            (await screen.findAllByText("Log in")).length
         ).toBeGreaterThan(0);
 
-        /* No technical vocabulary in the default experience. */
-        expect(
-            screen.queryByText(/exported_callable|Evidence v2|ENTRY|CALL/)
-        ).toBeNull();
+        expect(screen.getByRole("button", { name: "Login" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Check account" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Dashboard" })).toBeInTheDocument();
+
+        expect(screen.queryByText(/ENTRY|CALL|resolved|Evidence v2/)).toBeNull();
     });
 
-    it("lists business journeys and hides technical paths until asked", async () => {
+    it("opens an explanation card for a stage and closes it", async () => {
         render(<CoremationView repository="demo" />);
 
-        await screen.findAllByText(/Creates an order/);
+        fireEvent.click(await screen.findByRole("button", { name: "Check account" }));
 
-        expect(screen.queryByText("Calculate Prices")).toBeNull();
+        expect(await screen.findByText("Before")).toBeInTheDocument();
+        expect(screen.getByText("After")).toBeInTheDocument();
+        expect(screen.getAllByText("Login").length).toBeGreaterThan(0);
+        expect(screen.getAllByText("Dashboard").length).toBeGreaterThan(0);
 
-        fireEvent.click(
-            screen.getByRole("button", { name: /More technical paths/ })
-        );
+        fireEvent.click(screen.getByRole("button", { name: "Close explanation" }));
 
-        expect(await screen.findByText("Calculate Prices")).toBeInTheDocument();
+        expect(screen.queryByText("Before")).toBeNull();
     });
 
-    it("describes each step as a plain sentence", async () => {
+    it("loads source evidence for the selected stage", async () => {
         render(<CoremationView repository="demo" />);
 
-        expect(
-            (await screen.findAllByText(/Saves the Order/)).length
-        ).toBeGreaterThan(0);
-        expect(
-            (await screen.findAllByText(/Opens receipt/)).length
-        ).toBeGreaterThan(0);
+        fireEvent.click(await screen.findByRole("button", { name: "Check account" }));
+        fireEvent.click(await screen.findByRole("button", { name: "View code" }));
+
+        expect(fetchSourceMock).toHaveBeenCalledWith("demo", "src/login.ts", 12, 20);
+        expect(await screen.findByText(/2: a/)).toBeInTheDocument();
     });
 
-    it("opens the source for the selected step", async () => {
+    it("offers Fit and Replay controls and supports wheel zoom", async () => {
         render(<CoremationView repository="demo" />);
 
-        await screen.findAllByText(/Creates an order/);
+        await screen.findAllByText("Log in");
 
-        fireEvent.click(screen.getByRole("button", { name: "View code" }));
+        expect(screen.getByRole("button", { name: "Fit" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Replay" })).toBeInTheDocument();
 
-        expect(fetchSourceMock).toHaveBeenCalled();
-        expect(await screen.findByText(/5: a/)).toBeInTheDocument();
+        fireEvent.wheel(screen.getByRole("img"));
+        expect(screen.getByRole("img")).toBeInTheDocument();
     });
 
-    it("offers a Replay journey action and the honesty note", async () => {
+    it("marks a partial journey honestly", async () => {
+        fetchJourneysMock.mockResolvedValue({
+            ...list,
+            journeys: [{ ...journey, completeness: "partial" }]
+        } as unknown as JourneyListResponse);
+
         render(<CoremationView repository="demo" />);
 
-        await screen.findAllByText(/Creates an order/);
-
-        expect(
-            screen.getByRole("button", { name: "Replay journey" })
-        ).toBeInTheDocument();
-        expect(
-            screen.getAllByText(/not a live user recording/i).length
-        ).toBeGreaterThan(0);
+        expect(await screen.findByText(/Partial:/)).toBeInTheDocument();
     });
 
-    it("explains honestly when no user-facing journey exists", async () => {
-        fetchWorkflowsMock.mockResolvedValue({
+    it("explains honestly when there is no journey", async () => {
+        fetchJourneysMock.mockResolvedValue({
             repository: "demo",
             evidenceVersion: "v2",
             count: 0,
-            workflows: []
-        });
+            journeys: []
+        } as unknown as JourneyListResponse);
 
         render(<CoremationView repository="demo" />);
 
         expect(
-            await screen.findByText(/No user-facing journey was found/i)
+            await screen.findByText(/No business journey was found/i)
         ).toBeInTheDocument();
     });
 });

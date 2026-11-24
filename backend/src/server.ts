@@ -18,6 +18,7 @@ import workflowRoutes from "./routes/workflow.routes";
 import authRoutes from "./routes/auth.routes";
 import jobsRoutes from "./routes/jobs.routes";
 import sourceRoutes from "./routes/source.routes";
+import journeyRoutes from "./routes/journey.routes";
 
 import { assertSupabaseConfigured } from "./database/supabase";
 import { isR2Configured } from "./services/storage.service";
@@ -44,6 +45,7 @@ app.use("/api", workflowRoutes);
 app.use("/api", authRoutes);
 app.use("/api", jobsRoutes);
 app.use("/api", sourceRoutes);
+app.use("/api", journeyRoutes);
 
 app.use(
     (_request: Request, response: Response) => {

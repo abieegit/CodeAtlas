@@ -16,6 +16,7 @@ vi.mock("./api", () => ({
     fetchFunctionSummary: vi.fn(),
     fetchWorkflows: vi.fn(),
     fetchWorkflow: vi.fn(),
+    fetchJourneys: vi.fn(),
     refineWorkflow: vi.fn(),
     clearWorkflowCaches: vi.fn()
 }));
@@ -27,7 +28,8 @@ const {
     listRepositories,
     fetchJob,
     fetchWorkflows,
-    fetchWorkflow
+    fetchWorkflow,
+    fetchJourneys
 } = vi.mocked(await import("./api"));
 
 function makeGraph(options: { outOfScopeDb?: boolean } = {}): GraphData {
@@ -263,10 +265,53 @@ describe("App Coremation tab (Build 05)", () => {
         refinement: { state: "not-requested" }
     };
 
+    const journeyList = {
+        repository: "demo",
+        evidenceVersion: "v2" as const,
+        count: 1,
+        journeys: [
+            {
+                id: "journey:connect",
+                repository: "demo",
+                title: "Connect",
+                description: "Connect → Finish",
+                stages: [
+                    {
+                        id: "stage:0",
+                        label: "Connect",
+                        description: "Connect",
+                        category: "processing" as const,
+                        evidenceRefs: [
+                            {
+                                kind: "entity" as const,
+                                id: "function:src/db/connection.ts:connect",
+                                filePath: "src/db/connection.ts",
+                                line: 2
+                            }
+                        ],
+                        sourceReferences: [
+                            {
+                                filePath: "src/db/connection.ts",
+                                startLine: 2,
+                                endLine: 8
+                            }
+                        ]
+                    }
+                ],
+                edges: [],
+                branches: [],
+                provenance: [],
+                completeness: "complete" as const,
+                confidence: "medium" as const,
+                workflowIds: ["wf"],
+                evidenceVersion: "v2" as const
+            }
+        ]
+    };
+
     it("sits immediately after Analysis Report and renders the workflow", async () => {
 
-        fetchWorkflows.mockResolvedValue(workflowList as never);
-        fetchWorkflow.mockResolvedValue(workflowPayload as never);
+        fetchJourneys.mockResolvedValue(journeyList as never);
 
         await analyze(makeGraph());
 
@@ -290,13 +335,12 @@ describe("App Coremation tab (Build 05)", () => {
         expect(
             (await screen.findAllByText(/not a live user recording/i)).length
         ).toBeGreaterThan(0);
-        expect(fetchWorkflows).toHaveBeenCalledWith("demo");
+        expect(fetchJourneys).toHaveBeenCalledWith("demo");
     });
 
     it("does not disturb the knowledge graph when switching back", async () => {
 
-        fetchWorkflows.mockResolvedValue(workflowList as never);
-        fetchWorkflow.mockResolvedValue(workflowPayload as never);
+        fetchJourneys.mockResolvedValue(journeyList as never);
 
         await analyze(makeGraph());
 

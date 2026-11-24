@@ -1,5 +1,10 @@
 import type { GraphData } from "./types";
-import type { Workflow, WorkflowListResponse } from "./workflow";
+import type {
+    Journey,
+    JourneyListResponse,
+    Workflow,
+    WorkflowListResponse
+} from "./workflow";
 import { supabase } from "./lib/supabase";
 
 const BASE = "/api";
@@ -453,4 +458,59 @@ export async function explainWorkflow(
 /** Clears cached explanations (after a new analysis). */
 export function clearExplanationCache(): void {
     explanationCache.clear();
+}
+
+/* ---------------------------------------------------------------------
+ * Build 8.2 — business journeys
+ * ------------------------------------------------------------------ */
+
+const journeyCache = new Map<string, JourneyListResponse>();
+
+export async function fetchJourneys(
+    repositoryId: string
+): Promise<JourneyListResponse> {
+
+    const cached = journeyCache.get(repositoryId);
+
+    if (cached) {
+        return cached;
+    }
+
+    const response = await fetch(
+        `${BASE}/journeys?repositoryId=${encodeURIComponent(repositoryId)}`,
+        { headers: await authorizationHeaders() }
+    );
+
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not load journeys"));
+    }
+
+    const body = (await response.json()) as JourneyListResponse;
+
+    journeyCache.set(repositoryId, body);
+
+    return body;
+}
+
+export async function fetchJourney(
+    repositoryId: string,
+    journeyId: string
+): Promise<Journey> {
+
+    const response = await fetch(
+        `${BASE}/journeys/${encodeURIComponent(journeyId)}` +
+            `?repositoryId=${encodeURIComponent(repositoryId)}`,
+        { headers: await authorizationHeaders() }
+    );
+
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not load the journey"));
+    }
+
+    return (await response.json()) as Journey;
+}
+
+/** Clears cached journeys (after a new analysis). */
+export function clearJourneyCache(): void {
+    journeyCache.clear();
 }

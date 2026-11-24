@@ -1,32 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+    PointerEvent as ReactPointerEvent,
+    WheelEvent as ReactWheelEvent
+} from "react";
 
-import { fetchSource, fetchWorkflow, fetchWorkflows } from "../api";
+import { fetchJourneys, fetchSource } from "../api";
 import {
-    advance,
-    canvasSize,
-    edgeIsUncertain,
-    edgePath,
-    initialPlayback,
-    layoutWorkflow,
-    markerPosition,
-    pathStepKeys,
-    prefersReducedMotion,
-    preferredPath,
-    type PlaybackState
-} from "../coremation";
-import {
-    groupJourneys,
+    categoryLabel,
     HONESTY_NOTE,
-    journeyHeadline,
-    pathLabel,
-    stepSentence,
-    summaryTitle
+    layoutJourney,
+    type JourneyNode
 } from "../coreFlow";
 import type {
-    Workflow,
-    WorkflowListResponse,
-    WorkflowPath,
-    WorkflowStep
+    Journey,
+    JourneyEdge,
+    JourneyListResponse,
+    JourneyStage
 } from "../workflow";
 
 type Status = "loading" | "ready" | "empty" | "error";
@@ -35,73 +24,71 @@ const buttonClass =
     "rounded border border-neutral-800 px-2 py-1 text-xs text-neutral-300 " +
     "hover:border-white hover:text-white disabled:opacity-40";
 
+function edgePathOf(from: JourneyNode, to: JourneyNode): string {
+    const sx = from.x + from.width;
+    const sy = from.y + from.height / 2;
+    const tx = to.x;
+    const ty = to.y + to.height / 2;
+    const mid = Math.max(32, (tx - sx) / 2);
+    return `M ${sx} ${sy} C ${sx + mid} ${sy} ${tx - mid} ${ty} ${tx} ${ty}`;
+}
+
 /**
- * Coremation (Build 8.1) — business-journey explorer.
+ * Coremation (Build 8.2) — business-journey concept map.
  *
- * Three columns: the app's own sidebar (outside this component) · the selected
- * journey · the list of discovered journeys. Technical call paths are
- * collapsed under "More technical paths"; steps are described in plain
- * language and the journey animates automatically.
+ * Left: the app's own repository sidebar (outside this component).
+ * Centre: the selected journey as a pannable/zoomable, animated concept map.
+ * Right: the discovered journeys.
  */
 export default function CoremationView({ repository }: { repository: string }) {
 
-    const [list, setList] = useState<WorkflowListResponse | null>(null);
-    const [workflow, setWorkflow] = useState<Workflow | null>(null);
-    const [workflowId, setWorkflowId] = useState("");
-    const [pathId, setPathId] = useState("");
-    const [selectedKey, setSelectedKey] = useState("");
-    const [playback, setPlayback] = useState<PlaybackState>(initialPlayback(""));
+    const [list, setList] = useState<JourneyListResponse | null>(null);
+    const [journey, setJourney] = useState<Journey | null>(null);
     const [status, setStatus] = useState<Status>("loading");
     const [message, setMessage] = useState("");
-    const [showTechnical, setShowTechnical] = useState(false);
-    const [replayKey, setReplayKey] = useState(0);
 
-    const [source, setSource] = useState<{
-        startLine: number;
-        lines: string[];
-    } | null>(null);
+    const [selectedStageId, setSelectedStageId] = useState("");
+    const [cardOpen, setCardOpen] = useState(false);
+    const [replayKey, setReplayKey] = useState(0);
+    const [activeIndex, setActiveIndex] = useState(0);
+
+    const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+    const dragRef = useRef<{ x: number; y: number } | null>(null);
+
+    const [source, setSource] = useState<{ startLine: number; lines: string[] } | null>(null);
     const [sourceBusy, setSourceBusy] = useState(false);
     const [sourceError, setSourceError] = useState("");
 
-    const frameRef = useRef<number | null>(null);
-    const lastTickRef = useRef(0);
-
     const reducedMotion = useMemo(
         () =>
-            prefersReducedMotion(
-                typeof window !== "undefined" ? window.matchMedia : undefined
-            ),
+            typeof window !== "undefined" &&
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches === true,
         []
     );
 
-    const groups = useMemo(
-        () => groupJourneys(list?.workflows ?? []),
-        [list]
+    const layout = useMemo(
+        () => (journey ? layoutJourney(journey) : null),
+        [journey]
     );
 
-    /* ---------------- load the journey list ---------------- */
-
-    const loadList = useCallback(async () => {
+    const load = useCallback(async () => {
 
         setStatus("loading");
         setMessage("");
 
         try {
-
-            const response = await fetchWorkflows(repository);
+            const response = await fetchJourneys(repository);
             setList(response);
 
-            if (response.count === 0) {
-                setWorkflow(null);
+            if (response.count === 0 || response.journeys.length === 0) {
+                setJourney(null);
                 setStatus("empty");
                 return;
             }
 
-            const first =
-                groupJourneys(response.workflows).primary[0] ??
-                response.workflows[0];
-
-            setWorkflowId(first.id);
+            setJourney(response.journeys[0]);
+            setStatus("ready");
 
         } catch (error) {
             setStatus("error");
@@ -111,153 +98,100 @@ export default function CoremationView({ repository }: { repository: string }) {
     }, [repository]);
 
     useEffect(() => {
-        void loadList();
-    }, [loadList]);
+        void load();
+    }, [load]);
 
-    /* ---------------- load the selected journey ---------------- */
-
+    /* reset selection when the journey changes */
     useEffect(() => {
-
-        if (workflowId === "") {
-            return;
-        }
-
-        let cancelled = false;
-        setStatus("loading");
-        setMessage("");
-
-        fetchWorkflow(repository, workflowId)
-            .then((loaded) => {
-                if (cancelled) {
-                    return;
-                }
-                setWorkflow(loaded);
-                setStatus("ready");
-            })
-            .catch((error) => {
-                if (!cancelled) {
-                    setStatus("error");
-                    setMessage((error as Error).message);
-                }
-            });
-
-        return () => {
-            cancelled = true;
-        };
-
-    }, [repository, workflowId]);
-
-    const currentPath: WorkflowPath | undefined = useMemo(
-        () => workflow?.paths.find((path) => path.id === pathId),
-        [workflow, pathId]
-    );
-
-    const stepKeys = useMemo(() => pathStepKeys(currentPath), [currentPath]);
-
-    /* ---------------- reset + auto-play when the journey/path changes ---------------- */
-
-    useEffect(() => {
-
-        if (!workflow) {
-            return;
-        }
-
-        const path = preferredPath(workflow);
-
-        setPathId(path?.id ?? "");
-        setSelectedKey(path?.stepKeys[0] ?? workflow.entryKey);
+        setSelectedStageId("");
+        setCardOpen(false);
         setSource(null);
         setSourceError("");
-        setPlayback({
-            ...initialPlayback(path?.id ?? "", 1),
-            playing: !reducedMotion
-        });
+        setView({ x: 0, y: 0, k: 1 });
+        setActiveIndex(0);
+    }, [journey]);
 
-    }, [workflow, replayKey, reducedMotion]);
-
-    /* Path switches restart the animation too. */
-    useEffect(() => {
-        if (workflow) {
-            setPlayback((state) => ({
-                ...initialPlayback(state.pathId, state.speed),
-                playing: !reducedMotion
-            }));
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pathId]);
-
-    /* ---------------- animation clock — no network, no model ---------------- */
-
+    /* play the journey once (reduced-motion shows the final state) */
     useEffect(() => {
 
-        if (!playback.playing || reducedMotion || stepKeys.length === 0) {
+        if (!journey || !layout) {
             return;
         }
 
-        lastTickRef.current = performance.now();
-
-        const tick = (now: number) => {
-            const elapsed = now - lastTickRef.current;
-            lastTickRef.current = now;
-            setPlayback((state) => advance(state, stepKeys.length, elapsed));
-            frameRef.current = requestAnimationFrame(tick);
-        };
-
-        frameRef.current = requestAnimationFrame(tick);
-
-        return () => {
-            if (frameRef.current !== null) {
-                cancelAnimationFrame(frameRef.current);
-                frameRef.current = null;
-            }
-        };
-
-    }, [playback.playing, reducedMotion, stepKeys.length]);
-
-    /* keep the highlighted step in sync with the marker */
-    useEffect(() => {
-        const key = stepKeys[playback.index];
-        if (key) {
-            setSelectedKey(key);
+        if (reducedMotion) {
+            setActiveIndex(Math.max(0, layout.order.length - 1));
+            return;
         }
-    }, [playback.index, stepKeys]);
 
-    /* ---------------- selected step + source ---------------- */
+        let index = 0;
+        setActiveIndex(0);
 
-    const selected: WorkflowStep | null =
-        workflow?.steps.find((step) => step.key === selectedKey) ?? null;
+        const timer = window.setInterval(() => {
+            index += 1;
+            if (index >= layout.order.length) {
+                window.clearInterval(timer);
+                setActiveIndex(layout.order.length - 1);
+                return;
+            }
+            setActiveIndex(index);
+        }, 700);
 
-    const selectStep = useCallback(
-        (key: string) => {
-            setSelectedKey(key);
-            const index = stepKeys.indexOf(key);
-            setPlayback((state) => ({
-                ...state,
-                playing: false,
-                index: index >= 0 ? index : state.index,
-                progress: 0
-            }));
-        },
-        [stepKeys]
-    );
+        return () => window.clearInterval(timer);
+
+    }, [journey, layout, replayKey, reducedMotion]);
+
+    const stagesById = useMemo(() => {
+        const map = new Map<string, JourneyStage>();
+        for (const stage of journey?.stages ?? []) {
+            map.set(stage.id, stage);
+        }
+        return map;
+    }, [journey]);
+
+    const activeStageId = layout?.order[activeIndex] ?? "";
+
+    const selected = selectedStageId ? stagesById.get(selectedStageId) ?? null : null;
+
+    const neighbours = useMemo(() => {
+        if (!journey || !selectedStageId) {
+            return { before: [], after: [] };
+        }
+        const before = journey.edges
+            .filter((edge) => edge.targetStageId === selectedStageId)
+            .map((edge) => stagesById.get(edge.sourceStageId)?.label)
+            .filter((label): label is string => Boolean(label));
+        const after = journey.edges
+            .filter((edge) => edge.sourceStageId === selectedStageId)
+            .map((edge) => stagesById.get(edge.targetStageId)?.label)
+            .filter((label): label is string => Boolean(label));
+        return { before, after };
+    }, [journey, selectedStageId, stagesById]);
+
+    const openStage = useCallback((stage: JourneyStage) => {
+        setSelectedStageId(stage.id);
+        setCardOpen(true);
+        setSource(null);
+        setSourceError("");
+    }, []);
 
     const openSource = useCallback(async () => {
 
-        if (!selected) {
+        if (!selected || selected.sourceReferences.length === 0) {
             return;
         }
+
+        const reference = selected.sourceReferences[0];
 
         setSourceBusy(true);
         setSourceError("");
         setSource(null);
 
         try {
-            const start = Math.max(1, selected.line - 3);
             const slice = await fetchSource(
                 repository,
-                selected.filePath,
-                start,
-                selected.line + 30
+                reference.filePath,
+                reference.startLine,
+                Math.min(reference.endLine, reference.startLine + 60)
             );
             setSource({ startLine: slice.startLine, lines: slice.lines });
         } catch (error) {
@@ -268,47 +202,40 @@ export default function CoremationView({ repository }: { repository: string }) {
 
     }, [repository, selected]);
 
-    /* ---------------- derived render data ---------------- */
+    /* ---- pan / zoom ---- */
 
-    const positions = useMemo(
-        () => (workflow ? layoutWorkflow(workflow) : new Map()),
-        [workflow]
-    );
-    const size = useMemo(() => canvasSize(positions), [positions]);
-    const marker = useMemo(
-        () => markerPosition(positions, stepKeys, playback),
-        [positions, stepKeys, playback]
-    );
-    const activeKeys = new Set(stepKeys.slice(0, playback.index + 1));
+    const onWheel = useCallback((event: ReactWheelEvent<SVGSVGElement>) => {
+        event.preventDefault();
+        setView((current) => {
+            const k = Math.min(2.5, Math.max(0.4, current.k * (event.deltaY < 0 ? 1.15 : 0.87)));
+            return { ...current, k };
+        });
+    }, []);
 
-    const headline = useMemo(
-        () => (workflow ? journeyHeadline(workflow) : null),
-        [workflow]
-    );
+    const onPointerDown = useCallback((event: ReactPointerEvent<SVGRectElement>) => {
+        dragRef.current = { x: event.clientX, y: event.clientY };
+    }, []);
 
-    const textVersion =
-        workflow && currentPath
-            ? currentPath.stepKeys
-                  .map((key) => workflow.steps.find((step) => step.key === key))
-                  .filter((step): step is WorkflowStep => Boolean(step))
-                  .map(
-                      (step, index) =>
-                          `${index + 1}. ${stepSentence(step)} (${
-                              step.filePath.split("/").pop() ?? ""
-                          }:${step.line})`
-                  )
-                  .join("\n")
-            : "";
+    const onPointerMove = useCallback((event: ReactPointerEvent<SVGSVGElement>) => {
+        if (!dragRef.current) {
+            return;
+        }
+        const dx = event.clientX - dragRef.current.x;
+        const dy = event.clientY - dragRef.current.y;
+        dragRef.current = { x: event.clientX, y: event.clientY };
+        setView((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+    }, []);
 
-    /* ---------------- states ---------------- */
+    const onPointerUp = useCallback(() => {
+        dragRef.current = null;
+    }, []);
+
+    /* ---- states ---- */
 
     if (status === "loading") {
         return (
-            <div
-                className="flex h-full items-center justify-center text-sm text-neutral-500"
-                role="status"
-            >
-                Building the journey from the code…
+            <div className="flex h-full items-center justify-center text-sm text-neutral-500" role="status">
+                Building business journeys from the code…
             </div>
         );
     }
@@ -317,23 +244,19 @@ export default function CoremationView({ repository }: { repository: string }) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
                 <p className="text-sm text-red-400" role="alert">{message}</p>
-                <button className={buttonClass} onClick={() => void loadList()}>
-                    Try again
-                </button>
+                <button className={buttonClass} onClick={() => void load()}>Try again</button>
             </div>
         );
     }
 
-    if (status === "empty" || !workflow || !headline) {
+    if (status === "empty" || !journey || !layout) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-                <p className="text-sm text-neutral-300">
-                    No user-facing journey was found in this repository.
-                </p>
+                <p className="text-sm text-neutral-300">No business journey was found in this repository.</p>
                 <p className="max-w-md text-xs text-neutral-500">
                     {list?.evidenceVersion === "none"
                         ? "This graph predates workflow evidence. Re-analyse the repository to discover journeys."
-                        : "Coremation only shows paths the code actually supports."}
+                        : "Coremation only shows journeys the code actually supports."}
                 </p>
             </div>
         );
@@ -341,244 +264,209 @@ export default function CoremationView({ repository }: { repository: string }) {
 
     return (
         <div className="flex h-full min-h-0">
-            {/* centre — the selected journey */}
-            <section className="flex min-w-0 flex-1 flex-col">
+            {/* centre — concept map */}
+            <section className="relative flex min-w-0 flex-1 flex-col">
                 <header className="border-b border-neutral-800 px-4 py-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                            <h2 className="truncate text-base font-semibold text-white">
-                                {headline.title}
-                            </h2>
-                            <p className="mt-0.5 truncate text-xs text-neutral-400">
-                                {headline.summary}
-                            </p>
+                            <h2 className="truncate text-base font-semibold text-white">{journey.title}</h2>
+                            <p className="mt-0.5 truncate text-xs text-neutral-400">{journey.description}</p>
                         </div>
-                        <button
-                            className={buttonClass}
-                            onClick={() => setReplayKey((value) => value + 1)}
-                        >
-                            Replay journey
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <button className={buttonClass} onClick={() => setView({ x: 0, y: 0, k: 1 })}>
+                                Fit
+                            </button>
+                            <button className={buttonClass} onClick={() => setReplayKey((value) => value + 1)}>
+                                Replay
+                            </button>
+                        </div>
                     </div>
-
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-neutral-600">
+                    <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] text-neutral-600">
                         <span>{HONESTY_NOTE}</span>
-                        {workflow.paths.length > 1 && (
-                            <select
-                                className="rounded border border-neutral-800 bg-neutral-950 px-2 py-0.5 text-[11px] text-white"
-                                aria-label="Outcome path"
-                                value={pathId}
-                                onChange={(event) => setPathId(event.target.value)}
-                            >
-                                {workflow.paths.map((path) => (
-                                    <option key={path.id} value={path.id}>
-                                        {pathLabel(path)}
-                                    </option>
-                                ))}
-                            </select>
+                        <span className="text-neutral-700">Drag to pan · scroll to zoom</span>
+                        {journey.completeness === "partial" && (
+                            <span className="text-amber-400" role="note">Partial: some links are uncertain.</span>
                         )}
                     </div>
-
-                    {workflow.provenance.truncated && (
-                        <p className="mt-1 text-[10px] text-amber-400" role="note">
-                            This journey was cut short by a size limit.
-                        </p>
-                    )}
                 </header>
 
-                <div className="min-h-0 flex-1 overflow-auto bg-black">
+                <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
                     <svg
-                        width={size.width}
-                        height={size.height}
-                        viewBox={`0 0 ${size.width} ${size.height}`}
+                        width="100%"
+                        height="100%"
+                        viewBox={`0 0 ${layout.width} ${layout.height}`}
+                        preserveAspectRatio="xMidYMid meet"
                         role="img"
-                        aria-label={headline.title}
+                        aria-label={journey.title}
+                        onWheel={onWheel}
+                        onPointerMove={onPointerMove}
+                        onPointerUp={onPointerUp}
+                        onPointerLeave={onPointerUp}
+                        style={{ touchAction: "none" }}
                     >
                         <defs>
-                            <marker
-                                id="journey-arrow"
-                                markerWidth="8"
-                                markerHeight="8"
-                                refX="7"
-                                refY="4"
-                                orient="auto"
-                            >
-                                <path d="M0,0 L8,4 L0,8 z" fill="#525252" />
+                            <marker id="journey-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+                                <path d="M0,0 L9,4.5 L0,9 z" fill="#525252" />
                             </marker>
                         </defs>
 
-                        {workflow.edges.map((edge, index) => {
-                            const d = edgePath(positions, edge);
-                            if (!d) {
-                                return null;
-                            }
-                            const onPath =
-                                activeKeys.has(edge.from) && activeKeys.has(edge.to);
-                            return (
-                                <path
-                                    key={`${edge.from}->${edge.to}:${index}`}
-                                    d={d}
-                                    fill="none"
-                                    stroke={onPath ? "#ffffff" : "#3f3f3f"}
-                                    strokeWidth={onPath ? 1.8 : 1}
-                                    strokeDasharray={
-                                        edgeIsUncertain(edge) ? "5 4" : undefined
-                                    }
-                                    markerEnd="url(#journey-arrow)"
-                                />
-                            );
-                        })}
+                        <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+                            <rect
+                                x={0}
+                                y={0}
+                                width={layout.width}
+                                height={layout.height}
+                                fill="transparent"
+                                onPointerDown={onPointerDown}
+                            />
 
-                        {workflow.steps.map((step) => {
-                            const position = positions.get(step.key);
-                            if (!position) {
-                                return null;
-                            }
-
-                            const isSelected = step.key === selectedKey;
-                            const isActive = activeKeys.has(step.key);
-                            const sentence = stepSentence(step);
-                            const subtitle = step.condition
-                                ? `If ${step.condition}`
-                                : step.evidence !== "resolved"
-                                  ? "Uncertain link"
-                                  : "";
-
-                            return (
-                                <g
-                                    key={step.key}
-                                    transform={`translate(${position.x}, ${position.y})`}
-                                    role="button"
-                                    tabIndex={0}
-                                    aria-label={`${sentence} — ${step.filePath}:${step.line}`}
-                                    aria-pressed={isSelected}
-                                    style={{ cursor: "pointer" }}
-                                    onClick={() => selectStep(step.key)}
-                                    onKeyDown={(event) => {
-                                        if (
-                                            event.key === "Enter" ||
-                                            event.key === " "
-                                        ) {
-                                            event.preventDefault();
-                                            selectStep(step.key);
-                                        }
-                                    }}
-                                >
-                                    <title>{`${sentence} — ${step.filePath}:${step.line}`}</title>
-                                    <rect
-                                        width={position.width}
-                                        height={position.height}
-                                        rx={10}
-                                        fill={isSelected ? "#f5f5f5" : "#0a0a0a"}
-                                        stroke={
-                                            step.kind === "error"
-                                                ? "#7f1d1d"
-                                                : isActive || isSelected
-                                                  ? "#ffffff"
-                                                  : "#333333"
-                                        }
-                                        strokeWidth={isSelected ? 2 : 1}
+                            {journey.edges.map((edge: JourneyEdge) => {
+                                const from = layout.positions.get(edge.sourceStageId);
+                                const to = layout.positions.get(edge.targetStageId);
+                                if (!from || !to) {
+                                    return null;
+                                }
+                                const active =
+                                    edge.targetStageId === activeStageId ||
+                                    edge.sourceStageId === activeStageId;
+                                return (
+                                    <path
+                                        key={edge.id}
+                                        d={edgePathOf(from, to)}
+                                        fill="none"
+                                        stroke={active ? "#ffffff" : "#3a3a3a"}
+                                        strokeWidth={active ? 2 : 1.2}
                                         strokeDasharray={
-                                            step.evidence !== "resolved"
-                                                ? "4 3"
-                                                : undefined
+                                            edge.relationshipType === "branch" ? "6 4" : undefined
                                         }
+                                        markerEnd="url(#journey-arrow)"
                                     />
-                                    <text
-                                        x={10}
-                                        y={24}
-                                        fontSize={11}
-                                        fill={isSelected ? "#000000" : "#e5e5e5"}
+                                );
+                            })}
+
+                            {journey.stages.map((stage) => {
+                                const position = layout.positions.get(stage.id);
+                                if (!position) {
+                                    return null;
+                                }
+                                const isSelected = stage.id === selectedStageId;
+                                const isActive = stage.id === activeStageId;
+
+                                return (
+                                    <g
+                                        key={stage.id}
+                                        transform={`translate(${position.x}, ${position.y})`}
+                                        role="button"
+                                        tabIndex={0}
+                                        aria-label={stage.label}
+                                        aria-pressed={isSelected}
+                                        style={{ cursor: "pointer" }}
+                                        onClick={() => openStage(stage)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Enter" || event.key === " ") {
+                                                event.preventDefault();
+                                                openStage(stage);
+                                            }
+                                        }}
                                     >
-                                        {sentence.length > 24
-                                            ? `${sentence.slice(0, 23)}…`
-                                            : sentence}
-                                    </text>
-                                    {subtitle !== "" && (
-                                        <text
-                                            x={10}
-                                            y={41}
-                                            fontSize={9}
-                                            fill={isSelected ? "#525252" : "#737373"}
-                                        >
-                                            {subtitle.length > 28
-                                                ? `${subtitle.slice(0, 27)}…`
-                                                : subtitle}
+                                        <rect
+                                            width={position.width}
+                                            height={position.height}
+                                            rx={12}
+                                            fill={isSelected ? "#f5f5f5" : isActive ? "#141414" : "#0a0a0a"}
+                                            stroke={
+                                                stage.category === "decision"
+                                                    ? "#b45309"
+                                                    : stage.category === "outcome"
+                                                      ? "#047857"
+                                                      : isSelected || isActive
+                                                        ? "#ffffff"
+                                                        : "#333333"
+                                            }
+                                            strokeWidth={isSelected ? 2.2 : 1.2}
+                                        />
+                                        <text x={12} y={20} fontSize={9} fill={isSelected ? "#525252" : "#8a8a8a"}>
+                                            {categoryLabel(stage.category)}
                                         </text>
-                                    )}
-                                </g>
-                            );
-                        })}
-
-                        {marker && (
-                            <g aria-hidden="true">
-                                <circle cx={marker.x} cy={marker.y} r={7} fill="#ffffff" />
-                                <circle
-                                    cx={marker.x}
-                                    cy={marker.y}
-                                    r={12}
-                                    fill="none"
-                                    stroke="#ffffff"
-                                    strokeOpacity={0.35}
-                                />
-                            </g>
-                        )}
+                                        <text x={12} y={42} fontSize={13} fontWeight={600} fill={isSelected ? "#000000" : "#f5f5f5"}>
+                                            {stage.label.length > 24 ? `${stage.label.slice(0, 23)}…` : stage.label}
+                                        </text>
+                                        <text x={12} y={62} fontSize={9} fill={isSelected ? "#525252" : "#737373"}>
+                                            {stage.description.length > 32 ? `${stage.description.slice(0, 31)}…` : stage.description}
+                                        </text>
+                                        <text x={12} y={78} fontSize={8.5} fill={isSelected ? "#6b6b6b" : "#5f5f5f"}>
+                                            {stage.sourceReferences[0]
+                                                ? `${stage.sourceReferences[0].filePath.split("/").pop()}:${stage.sourceReferences[0].startLine}`
+                                                : ""}
+                                        </text>
+                                    </g>
+                                );
+                            })}
+                        </g>
                     </svg>
-                </div>
 
-                {/* one compact line for the selected step */}
-                <div className="border-t border-neutral-800 px-4 py-2 text-xs">
-                    {selected ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-neutral-300">
-                                {stepSentence(selected)}
-                            </span>
-                            <span className="flex items-center gap-2 text-[10px] text-neutral-500">
-                                <span>
-                                    {selected.filePath.split("/").pop()}:
-                                    {selected.line}
-                                </span>
-                                <button
-                                    className={buttonClass}
-                                    onClick={() => void openSource()}
-                                    disabled={sourceBusy}
-                                >
-                                    {sourceBusy ? "Loading…" : "View code"}
-                                </button>
-                            </span>
+                    {/* explanation card */}
+                    {cardOpen && selected && (
+                        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-4">
+                            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-xl border border-neutral-700 bg-neutral-950 p-5 shadow-2xl">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <p className="text-[10px] uppercase tracking-wide text-neutral-500">
+                                            {categoryLabel(selected.category)}
+                                        </p>
+                                        <h3 className="mt-1 text-lg font-semibold text-white">{selected.label}</h3>
+                                    </div>
+                                    <button
+                                        className={buttonClass}
+                                        onClick={() => setCardOpen(false)}
+                                        aria-label="Close explanation"
+                                    >
+                                        Close
+                                    </button>
+                                </div>
+
+                                <p className="mt-3 text-sm text-neutral-300">{selected.description}</p>
+
+                                <dl className="mt-3 space-y-1 text-xs text-neutral-400">
+                                    <div>
+                                        <dt className="text-neutral-600">Before</dt>
+                                        <dd>{neighbours.before.join(", ") || "—"}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-neutral-600">After</dt>
+                                        <dd>{neighbours.after.join(", ") || "—"}</dd>
+                                    </div>
+                                </dl>
+
+                                <div className="mt-3 space-y-1 text-[11px] text-neutral-500">
+                                    <p className="text-neutral-600">Evidence</p>
+                                    {selected.sourceReferences.map((reference, index) => (
+                                        <p key={index}>
+                                            {reference.filePath}:{reference.startLine}
+                                            {reference.endLine > reference.startLine ? `–${reference.endLine}` : ""}
+                                        </p>
+                                    ))}
+                                </div>
+
+                                <div className="mt-3 flex items-center gap-2">
+                                    <button className={buttonClass} onClick={() => void openSource()} disabled={sourceBusy}>
+                                        {sourceBusy ? "Loading…" : "View code"}
+                                    </button>
+                                </div>
+
+                                {sourceError !== "" && (
+                                    <p role="alert" className="mt-2 text-[10px] text-red-400">{sourceError}</p>
+                                )}
+
+                                {source && (
+                                    <pre className="mt-2 max-h-52 overflow-auto rounded border border-neutral-800 bg-black p-2 text-[10px] leading-snug text-neutral-300">
+                                        {source.lines.map((line, index) => `${source.startLine + index}: ${line}`).join("\n")}
+                                    </pre>
+                                )}
+                            </div>
                         </div>
-                    ) : (
-                        <span className="text-neutral-500">
-                            Select a step to see what it does.
-                        </span>
-                    )}
-
-                    {sourceError !== "" && (
-                        <p role="alert" className="mt-1 text-[10px] text-red-400">
-                            {sourceError}
-                        </p>
-                    )}
-
-                    {source && (
-                        <pre className="mt-2 max-h-40 overflow-auto rounded border border-neutral-800 bg-neutral-950 p-2 text-[10px] leading-snug text-neutral-300">
-                            {source.lines
-                                .map(
-                                    (line, index) =>
-                                        `${source.startLine + index}: ${line}`
-                                )
-                                .join("\n")}
-                        </pre>
                     )}
                 </div>
-
-                <details className="px-4 pb-2">
-                    <summary className="cursor-pointer text-[10px] text-neutral-500">
-                        Read this journey as text
-                    </summary>
-                    <pre className="whitespace-pre-wrap text-[10px] text-neutral-400">
-                        {textVersion}
-                    </pre>
-                </details>
             </section>
 
             {/* right — discovered journeys */}
@@ -587,72 +475,29 @@ export default function CoremationView({ repository }: { repository: string }) {
                     Journeys in this repository
                 </p>
 
-                {groups.primary.length === 0 ? (
-                    <p className="text-xs text-neutral-500">
-                        No user-facing journeys found.
-                    </p>
-                ) : (
-                    <ul className="space-y-1">
-                        {groups.primary.map((entry) => (
-                            <li key={entry.id}>
-                                <button
-                                    className={
-                                        "block w-full rounded border px-2 py-1 text-left " +
-                                        (entry.id === workflowId
-                                            ? "border-white bg-neutral-950 text-white"
-                                            : "border-neutral-900 text-neutral-400 hover:border-neutral-700 hover:text-white")
-                                    }
-                                    onClick={() => setWorkflowId(entry.id)}
-                                >
-                                    <span className="block truncate text-xs">
-                                        {summaryTitle(entry)}
-                                    </span>
-                                    <span className="block text-[10px] text-neutral-500">
-                                        {entry.stepCount} steps
-                                    </span>
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                )}
+                <ul className="space-y-1">
+                    {(list?.journeys ?? []).map((entry) => (
+                        <li key={entry.id}>
+                            <button
+                                className={
+                                    "block w-full rounded border px-2 py-1 text-left " +
+                                    (entry.id === journey.id
+                                        ? "border-white bg-neutral-950 text-white"
+                                        : "border-neutral-900 text-neutral-400 hover:border-neutral-700 hover:text-white")
+                                }
+                                onClick={() => setJourney(entry)}
+                            >
+                                <span className="block truncate text-xs">{entry.title}</span>
+                                <span className="block text-[10px] text-neutral-500">
+                                    {entry.stages.length} stages
+                                    {entry.completeness === "partial" ? " · partial" : ""}
+                                </span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
 
-                {groups.technical.length > 0 && (
-                    <div className="mt-3 border-t border-neutral-900 pt-2">
-                        <button
-                            className="w-full rounded border border-neutral-900 px-2 py-1 text-left text-[11px] text-neutral-500 hover:border-neutral-700 hover:text-white"
-                            onClick={() => setShowTechnical((value) => !value)}
-                        >
-                            {showTechnical ? "Hide" : "More technical paths"} (
-                            {groups.technical.length})
-                        </button>
-
-                        {showTechnical && (
-                            <ul className="mt-1 space-y-1">
-                                {groups.technical.map((entry) => (
-                                    <li key={entry.id}>
-                                        <button
-                                            className={
-                                                "block w-full rounded border px-2 py-1 text-left text-[11px] " +
-                                                (entry.id === workflowId
-                                                    ? "border-neutral-600 text-white"
-                                                    : "border-neutral-900 text-neutral-500 hover:border-neutral-700 hover:text-neutral-200")
-                                            }
-                                            onClick={() => setWorkflowId(entry.id)}
-                                        >
-                                            <span className="block truncate">
-                                                {summaryTitle(entry)}
-                                            </span>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
-                )}
-
-                <p className="mt-3 text-[10px] leading-snug text-neutral-600">
-                    {HONESTY_NOTE}
-                </p>
+                <p className="mt-3 text-[10px] leading-snug text-neutral-600">{HONESTY_NOTE}</p>
             </aside>
         </div>
     );

@@ -1,4 +1,5 @@
 import type {
+    Journey,
     Workflow,
     WorkflowPath,
     WorkflowStep,
@@ -348,4 +349,141 @@ export function journeyHeadline(workflow: Workflow): {
         .join(" → ");
 
     return { title, summary };
+}
+
+/* -------------------------------------------------------------------------
+ * Build 8.2 — concept-map layout for journeys
+ * ---------------------------------------------------------------------- */
+
+export interface JourneyNode {
+    key: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    layer: number;
+}
+
+const JOURNEY_WIDTH = 208;
+const JOURNEY_HEIGHT = 88;
+const JOURNEY_GAP_X = 288;
+const JOURNEY_GAP_Y = 120;
+const JOURNEY_MARGIN = 36;
+
+export interface JourneyLayout {
+    positions: Map<string, JourneyNode>;
+    width: number;
+    height: number;
+    order: string[];
+}
+
+/** Layered left-to-right layout of a journey's stages (branches share a column). */
+export function layoutJourney(journey: Journey): JourneyLayout {
+
+    const ids = new Set(journey.stages.map((stage) => stage.id));
+    const outgoing = new Map<string, string[]>();
+    const incoming = new Set<string>();
+
+    for (const edge of journey.edges) {
+        if (!ids.has(edge.sourceStageId) || !ids.has(edge.targetStageId)) {
+            continue;
+        }
+        outgoing.set(edge.sourceStageId, [
+            ...(outgoing.get(edge.sourceStageId) ?? []),
+            edge.targetStageId
+        ]);
+        incoming.add(edge.targetStageId);
+    }
+
+    const roots = journey.stages
+        .filter((stage) => !incoming.has(stage.id))
+        .map((stage) => stage.id);
+
+    const layerOf = new Map<string, number>();
+    const queue: string[] = [];
+
+    for (const root of roots.length > 0 ? roots : journey.stages.slice(0, 1).map((s) => s.id)) {
+        layerOf.set(root, 0);
+        queue.push(root);
+    }
+
+    let guard = 0;
+
+    while (queue.length > 0 && guard < 2000) {
+
+        guard += 1;
+        const id = queue.shift() as string;
+        const depth = layerOf.get(id) ?? 0;
+
+        for (const target of outgoing.get(id) ?? []) {
+            const next = depth + 1;
+            const known = layerOf.get(target);
+            if (known === undefined || next > known) {
+                layerOf.set(target, next);
+                queue.push(target);
+            }
+        }
+    }
+
+    for (const stage of journey.stages) {
+        if (!layerOf.has(stage.id)) {
+            layerOf.set(stage.id, 0);
+        }
+    }
+
+    const rows = new Map<number, number>();
+    const positions = new Map<string, JourneyNode>();
+
+    const ordered = [...journey.stages].sort((a, b) => {
+        const layerA = layerOf.get(a.id) ?? 0;
+        const layerB = layerOf.get(b.id) ?? 0;
+        if (layerA !== layerB) {
+            return layerA - layerB;
+        }
+        return a.id.localeCompare(b.id);
+    });
+
+    for (const stage of ordered) {
+
+        const layer = layerOf.get(stage.id) ?? 0;
+        const row = rows.get(layer) ?? 0;
+        rows.set(layer, row + 1);
+
+        positions.set(stage.id, {
+            key: stage.id,
+            layer,
+            x: JOURNEY_MARGIN + layer * JOURNEY_GAP_X,
+            y: JOURNEY_MARGIN + row * JOURNEY_GAP_Y,
+            width: JOURNEY_WIDTH,
+            height: JOURNEY_HEIGHT
+        });
+    }
+
+    let maxLayer = 0;
+    let maxRow = 0;
+
+    for (const position of positions.values()) {
+        maxLayer = Math.max(maxLayer, position.layer);
+        maxRow = Math.max(maxRow, (position.y - JOURNEY_MARGIN) / JOURNEY_GAP_Y);
+    }
+
+    return {
+        positions,
+        order: ordered.map((stage) => stage.id),
+        width: JOURNEY_MARGIN * 2 + (maxLayer + 1) * JOURNEY_GAP_X,
+        height: JOURNEY_MARGIN * 2 + (maxRow + 1) * JOURNEY_GAP_Y
+    };
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+    user_action: "User action",
+    processing: "Processing",
+    backend: "Server",
+    data: "Data",
+    decision: "Decision",
+    outcome: "Outcome"
+};
+
+export function categoryLabel(category: string): string {
+    return CATEGORY_LABELS[category] ?? "Step";
 }
