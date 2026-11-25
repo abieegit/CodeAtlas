@@ -1,9 +1,11 @@
 import traverse from "@babel/traverse";
 
 import {
+    ArrayExpression,
     File,
     JSXOpeningElement,
-    Node
+    Node,
+    ObjectExpression
 } from "@babel/types";
 
 import { NavigationEvidence } from "../models/graph.types";
@@ -86,6 +88,112 @@ function jsxTagName(name: JSXOpeningElement["name"]): string | null {
     return null;
 }
 
+function hasBooleanAttribute(
+    attributes: JSXOpeningElement["attributes"],
+    name: string
+): boolean {
+
+    for (const attribute of attributes) {
+
+        if (attribute.type !== "JSXAttribute") {
+            continue;
+        }
+
+        if (
+            attribute.name.type !== "JSXIdentifier" ||
+            attribute.name.name !== name
+        ) {
+            continue;
+        }
+
+        const value = attribute.value;
+
+        if (value === null || value === undefined) {
+            return true;
+        }
+
+        return (
+            value.type === "JSXExpressionContainer" &&
+            value.expression.type === "BooleanLiteral" &&
+            value.expression.value === true
+        );
+    }
+
+    return false;
+}
+
+/*
+ * The component a route renders is written as `element={<Page/>}` (v6),
+ * `Component={Page}` (v6.4 data router) or `component={Page}` (v5). Reading
+ * it is what makes a URL resolvable back to the page entity it shows.
+ */
+function componentNameFromExpression(
+    node: Node | null | undefined
+): string | null {
+
+    if (!node) {
+        return null;
+    }
+
+    if (node.type === "Identifier") {
+        return node.name;
+    }
+
+    if (node.type === "JSXElement") {
+        return jsxTagName(node.openingElement.name);
+    }
+
+    return null;
+}
+
+function jsxComponentName(
+    attributes: JSXOpeningElement["attributes"]
+): string | null {
+
+    for (const attribute of attributes) {
+
+        if (attribute.type !== "JSXAttribute") {
+            continue;
+        }
+
+        if (
+            attribute.name.type !== "JSXIdentifier" ||
+            !["element", "Component", "component"].includes(attribute.name.name)
+        ) {
+            continue;
+        }
+
+        const value = attribute.value;
+        const expression =
+            value && value.type === "JSXExpressionContainer"
+                ? value.expression
+                : value;
+
+        const name = componentNameFromExpression(expression);
+
+        if (name) {
+            return name;
+        }
+    }
+
+    return null;
+}
+
+function joinPath(base: string, child: string): string {
+
+    if (child === "") {
+        return base === "" ? "/" : base;
+    }
+
+    if (child.startsWith("/")) {
+        return child;
+    }
+
+    const left = base === "/" ? "" : base.replace(/\/+$/, "");
+
+    return `${left}/${child}`;
+}
+
 export function extractNavigations(
     ast: File,
     filePath: string
@@ -122,13 +230,19 @@ export function extractNavigations(
                     path.node.attributes,
                     "path"
                 );
+                const isIndex = hasBooleanAttribute(
+                    path.node.attributes,
+                    "index"
+                );
 
-                if (attribute) {
+                /* An index route serves the parent path with no path="" of
+                 * its own; record it as "/" rather than dropping it. */
+                if (attribute || isIndex) {
                     add({
                         kind: "route-def",
-                        targetPath: attribute.value,
-                        targetStatic: attribute.isStatic,
-                        componentName: jsxTagName(path.node.name),
+                        targetPath: attribute?.value ?? "/",
+                        targetStatic: attribute ? attribute.isStatic : true,
+                        componentName: jsxComponentName(path.node.attributes),
                         callerId: enclosingCallableId(path, filePath),
                         line: path.node.loc?.start.line ?? 0,
                         column: path.node.loc?.start.column
@@ -228,34 +342,85 @@ export function extractNavigations(
                     return;
                 }
 
+                const collectRouteObject = (
+                    object: ObjectExpression,
+                    base: string
+                ): void => {
+
+                    let pathValue: { value: string; isStatic: boolean } | null =
+                        null;
+                    let isIndex = false;
+                    let component: string | null = null;
+                    let children: ArrayExpression | null = null;
+
+                    for (const property of object.properties) {
+
+                        if (property.type !== "ObjectProperty") {
+                            continue;
+                        }
+
+                        const key =
+                            property.key.type === "Identifier"
+                                ? property.key.name
+                                : property.key.type === "StringLiteral"
+                                  ? property.key.value
+                                  : null;
+
+                        if (key === "path") {
+                            pathValue = staticString(property.value);
+                        } else if (key === "index") {
+                            isIndex =
+                                property.value.type === "BooleanLiteral" &&
+                                property.value.value === true;
+                        } else if (
+                            key === "element" ||
+                            key === "Component" ||
+                            key === "component"
+                        ) {
+                            component = componentNameFromExpression(
+                                property.value
+                            );
+                        } else if (
+                            key === "children" &&
+                            property.value.type === "ArrayExpression"
+                        ) {
+                            children = property.value;
+                        }
+                    }
+
+                    const fullPath =
+                        pathValue && pathValue.isStatic
+                            ? joinPath(base, pathValue.value)
+                            : isIndex
+                              ? base
+                              : null;
+
+                    if (fullPath !== null) {
+                        add({
+                            kind: "route-def",
+                            targetPath: fullPath,
+                            targetStatic: true,
+                            componentName: component,
+                            callerId: null,
+                            line: object.loc?.start.line ?? 0,
+                            column: object.loc?.start.column
+                        });
+                    }
+
+                    for (const child of children?.elements ?? []) {
+                        if (child && child.type === "ObjectExpression") {
+                            collectRouteObject(child, fullPath ?? base);
+                        }
+                    }
+                };
+
                 for (const element of array.elements) {
 
                     if (!element || element.type !== "ObjectExpression") {
                         continue;
                     }
 
-                    for (const property of element.properties) {
-
-                        if (
-                            property.type !== "ObjectProperty" ||
-                            property.key.type !== "Identifier" ||
-                            property.key.name !== "path"
-                        ) {
-                            continue;
-                        }
-
-                        const target = staticString(property.value);
-
-                        add({
-                            kind: "route-def",
-                            targetPath: target.value,
-                            targetStatic: target.isStatic,
-                            componentName: null,
-                            callerId: null,
-                            line: property.loc?.start.line ?? 0,
-                            column: property.loc?.start.column
-                        });
-                    }
+                    collectRouteObject(element, "/");
                 }
             }
         }

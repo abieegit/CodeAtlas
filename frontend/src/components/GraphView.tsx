@@ -247,7 +247,7 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
             .attr("orient", "auto")
             .append("path")
             .attr("d", "M0,-5L10,0L0,5")
-            .attr("fill", "#52525b");
+            .attr("fill", "#ffffff");
 
         /*
          * Architectural icon artwork, declared once and referenced with
@@ -290,7 +290,7 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
 
         const link = container
             .append("g")
-            .attr("stroke", "#262626")
+            .attr("stroke", "#ffffff")
             .selectAll<SVGLineElement, SimLink>("line")
             .data(links)
             .join("line")
@@ -449,7 +449,7 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
 
         if (!selectedId) {
             node.attr("opacity", 1);
-            link.attr("opacity", 0.6).attr("stroke-width", 1);
+            link.attr("opacity", 1).attr("stroke-width", 1);
             circle
                 .attr("stroke", "#000000")
                 .attr("stroke-width", 1.5)

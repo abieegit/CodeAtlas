@@ -26,6 +26,8 @@ export interface JourneyPresentation {
     state: "applied" | "unavailable" | "rejected";
     title: string;
     summary: string;
+    /** The whole flow in plain language, stage by stage (Build 8.3). */
+    path?: string;
     stages: StagePresentation[];
     outcomes: string;
     model?: string;
@@ -70,6 +72,7 @@ export function deterministicPresentation(
         state,
         title: journey.title,
         summary: journey.description,
+        path: journey.pathSentence ?? journey.description,
         stages: journey.stages.map((stage) => ({
             stageId: stage.id,
             text: stage.description || stage.label
@@ -119,6 +122,7 @@ export function validatePresentation(
             state: applied ? "applied" : "rejected",
             title,
             summary,
+            path: journey.pathSentence ?? journey.description,
             stages,
             outcomes: clip(value.outcomes, MAX_OUTCOMES) ?? fallbackOutcomes(journey),
             model: env.llm.model,

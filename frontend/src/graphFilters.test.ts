@@ -128,22 +128,6 @@ describe("filterGraph", () => {
         ]);
     });
 
-    it("directory filter keeps only nodes under that directory", () => {
-        const result = filterGraph(graph, {
-            ...defaultFilters(),
-            scope: "full",
-            directory: "src"
-        });
-
-        expect(
-            result.nodes.every(
-                (node) =>
-                    node.filePath === "src" ||
-                    node.filePath.startsWith("src/")
-            )
-        ).toBe(true);
-    });
-
     it("filters a large graph correctly", () => {
         const big: GraphData = { nodes: [], relationships: [] };
 
@@ -199,17 +183,8 @@ describe("search visibility helpers", () => {
         expect(hiddenReasons(graph, filters, node)).toEqual(["node-type"]);
     });
 
-    it("reports directory- and focus-filtered nodes", () => {
+    it("reports focus-filtered nodes", () => {
         const outside = testNode("repository:demo");
-
-        const directoryFilters = {
-            ...defaultFilters(),
-            scope: "full" as const,
-            directory: "src"
-        };
-        expect(hiddenReasons(graph, directoryFilters, outside)).toEqual([
-            "directory"
-        ]);
 
         const focusFilters = {
             ...defaultFilters(),
@@ -229,7 +204,6 @@ describe("search visibility helpers", () => {
 
         expect(revealed.scope).toBe("full");
         expect(revealed.nodeTypes).toEqual(filters.nodeTypes);
-        expect(revealed.directory).toBeNull();
         expect(revealed.focusNodeId).toBeNull();
         expect(isNodeVisible(graph, revealed, node.id)).toBe(true);
     });

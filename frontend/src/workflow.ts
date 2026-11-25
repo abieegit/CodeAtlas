@@ -61,6 +61,7 @@ export interface WorkflowStep {
     condition?: string;
     awaited?: boolean;
     sequence?: number;
+    targetPath?: string;
     evidence: EvidenceState;
     aiLabel?: string;
 }
@@ -219,6 +220,8 @@ export interface Journey {
     repository: string;
     title: string;
     description: string;
+    /** The whole flow in plain language, stage by stage (Build 8.3). */
+    pathSentence?: string;
     stages: JourneyStage[];
     edges: JourneyEdge[];
     branches: JourneyBranch[];

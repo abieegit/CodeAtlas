@@ -24,6 +24,9 @@ const buttonClass =
     "rounded border border-neutral-800 px-2 py-1 text-xs text-neutral-300 " +
     "hover:border-white hover:text-white disabled:opacity-40";
 
+const SPEEDS = [0.5, 1, 2];
+const CARD_WIDTH = 320;
+
 function edgePathOf(from: JourneyNode, to: JourneyNode): string {
     const sx = from.x + from.width;
     const sy = from.y + from.height / 2;
@@ -33,11 +36,16 @@ function edgePathOf(from: JourneyNode, to: JourneyNode): string {
     return `M ${sx} ${sy} C ${sx + mid} ${sy} ${tx - mid} ${ty} ${tx} ${ty}`;
 }
 
+function clamp(value: number, min: number, max: number): number {
+    return Math.min(Math.max(value, min), max);
+}
+
 /**
- * Coremation (Build 8.2) — business-journey concept map.
+ * Coremation (Build 8.3) — animated business-journey concept map.
  *
- * Left: the app's own repository sidebar (outside this component).
- * Centre: the selected journey as a pannable/zoomable, animated concept map.
+ * Centre: the selected journey as a glowing, live-flow concept map. Clicking a
+ * point opens an animated card that describes it, shows the whole end-to-end
+ * path in plain language, and closes again on a second click.
  * Right: the discovered journeys.
  */
 export default function CoremationView({ repository }: { repository: string }) {
@@ -49,11 +57,17 @@ export default function CoremationView({ repository }: { repository: string }) {
 
     const [selectedStageId, setSelectedStageId] = useState("");
     const [cardOpen, setCardOpen] = useState(false);
+    const [cardClosing, setCardClosing] = useState(false);
     const [replayKey, setReplayKey] = useState(0);
     const [activeIndex, setActiveIndex] = useState(0);
+    const [playing, setPlaying] = useState(true);
+    const [speed, setSpeed] = useState(1);
 
     const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+    const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
     const dragRef = useRef<{ x: number; y: number } | null>(null);
+    const mapRef = useRef<HTMLDivElement | null>(null);
+    const cardRef = useRef<HTMLDivElement | null>(null);
 
     const [source, setSource] = useState<{ startLine: number; lines: string[] } | null>(null);
     const [sourceBusy, setSourceBusy] = useState(false);
@@ -105,40 +119,82 @@ export default function CoremationView({ repository }: { repository: string }) {
     useEffect(() => {
         setSelectedStageId("");
         setCardOpen(false);
+        setCardClosing(false);
         setSource(null);
         setSourceError("");
         setView({ x: 0, y: 0, k: 1 });
         setActiveIndex(0);
     }, [journey]);
 
-    /* play the journey once (reduced-motion shows the final state) */
+    /* measure the map so the card can be anchored to its node */
+    useEffect(() => {
+
+        const element = mapRef.current;
+
+        if (!element) {
+            return;
+        }
+
+        const update = () =>
+            setMapSize({
+                width: element.clientWidth,
+                height: element.clientHeight
+            });
+
+        update();
+
+        if (typeof ResizeObserver !== "undefined") {
+            const observer = new ResizeObserver(update);
+            observer.observe(element);
+            return () => observer.disconnect();
+        }
+
+        window.addEventListener("resize", update);
+        return () => window.removeEventListener("resize", update);
+
+    }, [journey, status]);
+
+    /* restart the flow on a new journey / replay */
     useEffect(() => {
 
         if (!journey || !layout) {
             return;
         }
 
+        setActiveIndex(0);
+
         if (reducedMotion) {
+            setPlaying(false);
             setActiveIndex(Math.max(0, layout.order.length - 1));
             return;
         }
 
-        let index = 0;
-        setActiveIndex(0);
+        setPlaying(true);
+
+    }, [journey, layout, replayKey, reducedMotion]);
+
+    /* advance the live flow while playing */
+    useEffect(() => {
+
+        if (!journey || !layout || reducedMotion || !playing) {
+            return;
+        }
+
+        const last = layout.order.length - 1;
 
         const timer = window.setInterval(() => {
-            index += 1;
-            if (index >= layout.order.length) {
-                window.clearInterval(timer);
-                setActiveIndex(layout.order.length - 1);
-                return;
-            }
-            setActiveIndex(index);
-        }, 700);
+            setActiveIndex((index) => {
+                if (index >= last) {
+                    setPlaying(false);
+                    return index;
+                }
+                return index + 1;
+            });
+        }, 700 / speed);
 
         return () => window.clearInterval(timer);
 
-    }, [journey, layout, replayKey, reducedMotion]);
+    }, [journey, layout, playing, speed, reducedMotion]);
 
     const stagesById = useMemo(() => {
         const map = new Map<string, JourneyStage>();
@@ -167,12 +223,83 @@ export default function CoremationView({ repository }: { repository: string }) {
         return { before, after };
     }, [journey, selectedStageId, stagesById]);
 
-    const openStage = useCallback((stage: JourneyStage) => {
-        setSelectedStageId(stage.id);
-        setCardOpen(true);
-        setSource(null);
-        setSourceError("");
-    }, []);
+    /* the whole flow, in plain language, split into chips */
+    const flowChips = useMemo(() => {
+        if (!journey) {
+            return [];
+        }
+        return (journey.pathSentence ?? journey.description)
+            .split(" → ")
+            .map((part) => part.trim())
+            .filter(Boolean);
+    }, [journey]);
+
+    const closeCard = useCallback(() => {
+
+        if (!cardOpen) {
+            return;
+        }
+
+        setCardClosing(true);
+
+        window.setTimeout(() => {
+            setCardOpen(false);
+            setCardClosing(false);
+        }, 150);
+
+    }, [cardOpen]);
+
+    const openStage = useCallback(
+        (stage: JourneyStage) => {
+
+            setSource(null);
+            setSourceError("");
+
+            if (cardOpen && selectedStageId === stage.id) {
+                closeCard();
+                return;
+            }
+
+            setSelectedStageId(stage.id);
+            setCardClosing(false);
+            setCardOpen(true);
+
+        },
+        [cardOpen, selectedStageId, closeCard]
+    );
+
+    /* Escape and click-outside close the card */
+    useEffect(() => {
+
+        if (!cardOpen) {
+            return;
+        }
+
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                closeCard();
+            }
+        };
+
+        const onPointerDown = (event: PointerEvent) => {
+            if (
+                cardRef.current &&
+                event.target instanceof Node &&
+                !cardRef.current.contains(event.target)
+            ) {
+                closeCard();
+            }
+        };
+
+        document.addEventListener("keydown", onKey);
+        document.addEventListener("pointerdown", onPointerDown);
+
+        return () => {
+            document.removeEventListener("keydown", onKey);
+            document.removeEventListener("pointerdown", onPointerDown);
+        };
+
+    }, [cardOpen, closeCard]);
 
     const openSource = useCallback(async () => {
 
@@ -230,6 +357,68 @@ export default function CoremationView({ repository }: { repository: string }) {
         dragRef.current = null;
     }, []);
 
+    /* project a node's SVG position onto the measured map (for the card) */
+    const cardAnchor = useMemo(() => {
+
+        if (!selected || !layout) {
+            return null;
+        }
+
+        const node = layout.positions.get(selected.id);
+
+        if (!node || mapSize.width === 0 || mapSize.height === 0) {
+            return null;
+        }
+
+        const scale = Math.min(
+            mapSize.width / layout.width,
+            mapSize.height / layout.height
+        );
+        const offsetX = (mapSize.width - layout.width * scale) / 2;
+        const offsetY = (mapSize.height - layout.height * scale) / 2;
+
+        const nodeX = offsetX + (node.x + node.width) * view.k * scale + view.x * scale;
+        const nodeY =
+            offsetY +
+            (node.y + node.height / 2) * view.k * scale +
+            view.y * scale;
+
+        const flip = nodeX + CARD_WIDTH + 24 > mapSize.width;
+
+        return {
+            left: clamp(
+                flip ? nodeX - 16 : nodeX + 16,
+                8,
+                Math.max(8, mapSize.width - (flip ? CARD_WIDTH : 0) - 8)
+            ),
+            top: clamp(nodeY, 120, Math.max(120, mapSize.height - 120)),
+            flip
+        };
+
+    }, [selected, layout, mapSize, view]);
+
+    /* the edge the live flow is currently travelling along */
+    const activeEdge = useMemo(() => {
+
+        if (!journey || !activeStageId) {
+            return null;
+        }
+
+        const edge = journey.edges.find(
+            (item) => item.sourceStageId === activeStageId
+        );
+
+        if (!edge) {
+            return null;
+        }
+
+        const from = layout?.positions.get(edge.sourceStageId);
+        const to = layout?.positions.get(edge.targetStageId);
+
+        return from && to ? { edge, path: edgePathOf(from, to) } : null;
+
+    }, [journey, activeStageId, layout]);
+
     /* ---- states ---- */
 
     if (status === "loading") {
@@ -273,11 +462,46 @@ export default function CoremationView({ repository }: { repository: string }) {
                             <p className="mt-0.5 truncate text-xs text-neutral-400">{journey.description}</p>
                         </div>
                         <div className="flex items-center gap-2">
-                            <button className={buttonClass} onClick={() => setView({ x: 0, y: 0, k: 1 })}>
-                                Fit
+                            <button
+                                className={buttonClass}
+                                onClick={() => {
+                                    if (reducedMotion) {
+                                        return;
+                                    }
+                                    if (activeIndex >= layout.order.length - 1) {
+                                        setReplayKey((value) => value + 1);
+                                        return;
+                                    }
+                                    setPlaying((value) => !value);
+                                }}
+                            >
+                                {playing && activeIndex < layout.order.length - 1
+                                    ? "Pause"
+                                    : "Play"}
                             </button>
                             <button className={buttonClass} onClick={() => setReplayKey((value) => value + 1)}>
                                 Replay
+                            </button>
+                            <div className="flex overflow-hidden rounded border border-neutral-800">
+                                {SPEEDS.map((value) => (
+                                    <button
+                                        key={value}
+                                        aria-label={`Speed ${value}x`}
+                                        aria-pressed={speed === value}
+                                        className={
+                                            "px-2 py-1 text-xs " +
+                                            (speed === value
+                                                ? "bg-white text-black"
+                                                : "text-neutral-400 hover:text-white")
+                                        }
+                                        onClick={() => setSpeed(value)}
+                                    >
+                                        {value}×
+                                    </button>
+                                ))}
+                            </div>
+                            <button className={buttonClass} onClick={() => setView({ x: 0, y: 0, k: 1 })}>
+                                Fit
                             </button>
                         </div>
                     </div>
@@ -290,7 +514,7 @@ export default function CoremationView({ repository }: { repository: string }) {
                     </div>
                 </header>
 
-                <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
+                <div ref={mapRef} className="relative min-h-0 flex-1 overflow-hidden bg-black">
                     <svg
                         width="100%"
                         height="100%"
@@ -306,11 +530,18 @@ export default function CoremationView({ repository }: { repository: string }) {
                     >
                         <defs>
                             <marker id="journey-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
-                                <path d="M0,0 L9,4.5 L0,9 z" fill="#525252" />
+                                <path d="M0,0 L9,4.5 L0,9 z" fill="#ffffff" />
                             </marker>
+                            <filter id="journey-glow" x="-60%" y="-60%" width="220%" height="220%">
+                                <feGaussianBlur stdDeviation="3.2" result="blur" />
+                                <feMerge>
+                                    <feMergeNode in="blur" />
+                                    <feMergeNode in="SourceGraphic" />
+                                </feMerge>
+                            </filter>
                         </defs>
 
-                        <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+                        <g key={replayKey} transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
                             <rect
                                 x={0}
                                 y={0}
@@ -329,20 +560,50 @@ export default function CoremationView({ repository }: { repository: string }) {
                                 const active =
                                     edge.targetStageId === activeStageId ||
                                     edge.sourceStageId === activeStageId;
+                                const isBranch = edge.relationshipType === "branch";
+                                const drawIndex = layout.order.indexOf(
+                                    edge.sourceStageId
+                                );
                                 return (
                                     <path
                                         key={edge.id}
+                                        data-branch={isBranch ? "true" : undefined}
+                                        className={
+                                            "journey-edge " +
+                                            (active ? "journey-edge-active " : "") +
+                                            (!isBranch && !reducedMotion
+                                                ? "journey-edge-draw"
+                                                : "")
+                                        }
+                                        style={
+                                            !isBranch && !reducedMotion
+                                                ? {
+                                                      animationDelay: `${Math.max(
+                                                          0,
+                                                          drawIndex
+                                                      ) * 140}ms`
+                                                  }
+                                                : undefined
+                                        }
                                         d={edgePathOf(from, to)}
                                         fill="none"
-                                        stroke={active ? "#ffffff" : "#3a3a3a"}
-                                        strokeWidth={active ? 2 : 1.2}
-                                        strokeDasharray={
-                                            edge.relationshipType === "branch" ? "6 4" : undefined
-                                        }
+                                        stroke={active ? "#ffffff" : "#3f3f46"}
+                                        strokeWidth={active ? 2.2 : 1.2}
+                                        strokeDasharray={isBranch ? "6 4" : undefined}
                                         markerEnd="url(#journey-arrow)"
                                     />
                                 );
                             })}
+
+                            {!reducedMotion && activeEdge && (
+                                <circle r={4.5} fill="#ffffff" filter="url(#journey-glow)">
+                                    <animateMotion
+                                        dur={`${1.4 / speed}s`}
+                                        repeatCount="indefinite"
+                                        path={activeEdge.path}
+                                    />
+                                </circle>
+                            )}
 
                             {journey.stages.map((stage) => {
                                 const position = layout.positions.get(stage.id);
@@ -384,6 +645,7 @@ export default function CoremationView({ repository }: { repository: string }) {
                                                         : "#333333"
                                             }
                                             strokeWidth={isSelected ? 2.2 : 1.2}
+                                            filter={isActive && !isSelected ? "url(#journey-glow)" : undefined}
                                         />
                                         <text x={12} y={20} fontSize={9} fill={isSelected ? "#525252" : "#8a8a8a"}>
                                             {categoryLabel(stage.category)}
@@ -405,10 +667,34 @@ export default function CoremationView({ repository }: { repository: string }) {
                         </g>
                     </svg>
 
-                    {/* explanation card */}
+                    {/* explanation card — anchored, animated, toggles closed */}
                     {cardOpen && selected && (
-                        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-4">
-                            <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-xl border border-neutral-700 bg-neutral-950 p-5 shadow-2xl">
+                        <div
+                            className="absolute z-10"
+                            style={
+                                cardAnchor
+                                    ? {
+                                          left: `${cardAnchor.left}px`,
+                                          top: `${cardAnchor.top}px`,
+                                          transform: cardAnchor.flip
+                                              ? "translate(0, -50%)"
+                                              : "translate(0, -50%)"
+                                      }
+                                    : {
+                                          left: "50%",
+                                          top: "50%",
+                                          transform: "translate(-50%, -50%)"
+                                      }
+                            }
+                        >
+                            <div
+                                ref={cardRef}
+                                className={
+                                    "max-h-[70vh] overflow-y-auto rounded-xl border border-neutral-700 bg-neutral-950 p-5 shadow-2xl " +
+                                    (cardClosing ? "journey-card-closing" : "journey-card")
+                                }
+                                style={{ width: `${CARD_WIDTH}px` }}
+                            >
                                 <div className="flex items-start justify-between gap-3">
                                     <div>
                                         <p className="text-[10px] uppercase tracking-wide text-neutral-500">
@@ -418,7 +704,7 @@ export default function CoremationView({ repository }: { repository: string }) {
                                     </div>
                                     <button
                                         className={buttonClass}
-                                        onClick={() => setCardOpen(false)}
+                                        onClick={closeCard}
                                         aria-label="Close explanation"
                                     >
                                         Close
@@ -426,6 +712,28 @@ export default function CoremationView({ repository }: { repository: string }) {
                                 </div>
 
                                 <p className="mt-3 text-sm text-neutral-300">{selected.description}</p>
+
+                                <div className="mt-3">
+                                    <p className="text-[11px] text-neutral-600">The whole flow</p>
+                                    <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]">
+                                        {flowChips.map((part, index) => (
+                                            <span key={index} className="flex items-center gap-1">
+                                                {index > 0 && (
+                                                    <span className="text-neutral-700">→</span>
+                                                )}
+                                                <span
+                                                    className={
+                                                        part === selected.label
+                                                            ? "rounded bg-white px-1 text-black"
+                                                            : "text-neutral-400"
+                                                    }
+                                                >
+                                                    {part}
+                                                </span>
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
 
                                 <dl className="mt-3 space-y-1 text-xs text-neutral-400">
                                     <div>

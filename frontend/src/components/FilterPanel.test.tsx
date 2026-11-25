@@ -16,7 +16,6 @@ describe("FilterPanel", () => {
             <FilterPanel
                 filters={defaultFilters()}
                 onChange={onChange}
-                directories={["src"]}
                 selectedId={null}
             />
         );
@@ -33,7 +32,6 @@ describe("FilterPanel", () => {
             <FilterPanel
                 filters={defaultFilters()}
                 onChange={onChange}
-                directories={[]}
                 selectedId={"file:src/app.ts"}
             />
         );
@@ -49,7 +47,6 @@ describe("FilterPanel", () => {
             <FilterPanel
                 filters={defaultFilters()}
                 onChange={onChange}
-                directories={[]}
                 selectedId={"file:src/app.ts"}
             />
         );

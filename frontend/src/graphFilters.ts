@@ -9,7 +9,6 @@ export interface FilterState {
     scope: "application" | "full";
     nodeTypes: EntityType[];
     relationshipTypes: RelationshipType[];
-    directory: string | null;
     focusNodeId: string | null;
 }
 
@@ -35,7 +34,6 @@ export function defaultFilters(): FilterState {
         scope: "application",
         nodeTypes: [...ALL_ENTITY_TYPES],
         relationshipTypes: [...ALL_RELATIONSHIP_TYPES],
-        directory: null,
         focusNodeId: null
     };
 }
@@ -65,16 +63,6 @@ export function filterGraph(
             node.inDefaultScope === false
         ) {
             return false;
-        }
-
-        if (filters.directory) {
-            const path = node.filePath;
-            const inDirectory =
-                path === filters.directory ||
-                path.startsWith(`${filters.directory}/`);
-            if (!inDirectory) {
-                return false;
-            }
         }
 
         return true;
@@ -112,11 +100,7 @@ export function filterGraph(
  * Why a node is not currently drawn, one entry per active filter axis that
  * excludes it. Empty when the node is visible.
  */
-export type HiddenReason = "node-type" | "scope" | "directory" | "focus";
-
-function underDirectory(directory: string, filePath: string): boolean {
-    return filePath === directory || filePath.startsWith(`${directory}/`);
-}
+export type HiddenReason = "node-type" | "scope" | "focus";
 
 function adjacentTo(
     graph: GraphData,
@@ -169,10 +153,6 @@ export function hiddenReasons(
         reasons.push("scope");
     }
 
-    if (filters.directory && !underDirectory(filters.directory, node.filePath)) {
-        reasons.push("directory");
-    }
-
     if (
         filters.focusNodeId &&
         !adjacentTo(graph, filters.focusNodeId, node.id)
@@ -202,10 +182,6 @@ export function revealNodeInFilters(
 
     if (next.scope === "application" && node.inDefaultScope === false) {
         next.scope = "full";
-    }
-
-    if (next.directory && !underDirectory(next.directory, node.filePath)) {
-        next.directory = null;
     }
 
     if (

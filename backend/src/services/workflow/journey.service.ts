@@ -22,6 +22,8 @@ import {
 
 import { validateJourney } from "./journey-validation";
 
+import { buildRouteTable, resolvePathToEntity } from "./route-table";
+
 /*
  * Build 8.2 — Journey Intelligence.
  *
@@ -256,19 +258,45 @@ function plainPathLabel(path: WorkflowPath): string {
 
 function orderedSteps(workflow: Workflow): WorkflowStep[] {
 
-    const main =
-        workflow.paths.find((path) => path.id === "path:main") ??
-        workflow.paths.find((path) => path.kind === "main") ??
-        workflow.paths[0];
-
     const byKey = new Map(workflow.steps.map((step) => [step.key, step]));
 
-    const ordered = (main?.stepKeys ?? [])
-        .map((key) => byKey.get(key))
-        .filter((step): step is WorkflowStep => Boolean(step));
+    const collect = (keys: string[]): WorkflowStep[] =>
+        keys
+            .map((key) => byKey.get(key))
+            .filter((step): step is WorkflowStep => Boolean(step));
 
-    return ordered.length > 0
-        ? ordered
+    const main =
+        workflow.paths.find((path) => path.id === "path:main") ??
+        workflow.paths.find((path) => path.kind === "main");
+
+    const mainSteps = collect(main?.stepKeys ?? []);
+
+    /*
+     * Many handlers guard almost every call, so the unconditional-only main
+     * path can be a single step. Fall back to the full-reach path (guard
+     * conditions ignored) so the journey still shows the real chain.
+     */
+    if (mainSteps.length >= 2) {
+        return mainSteps;
+    }
+
+    const all = workflow.paths.find((path) => path.id === "path:all");
+    const allSteps = collect(all?.stepKeys ?? []);
+
+    if (allSteps.length > mainSteps.length) {
+        return allSteps;
+    }
+
+    const longest = workflow.paths
+        .map((path) => collect(path.stepKeys))
+        .sort((a, b) => b.length - a.length)[0];
+
+    if (longest && longest.length > mainSteps.length) {
+        return longest;
+    }
+
+    return mainSteps.length > 0
+        ? mainSteps
         : [...workflow.steps].sort((a, b) => a.line - b.line);
 }
 
@@ -418,6 +446,10 @@ function journeyFromWorkflow(
         repository,
         title,
         description: stages.map((stage) => stage.label).slice(0, 4).join(" → "),
+        pathSentence: stages
+            .map((stage) => stage.label)
+            .filter(Boolean)
+            .join(" → "),
         stages,
         edges,
         branches,
@@ -450,113 +482,182 @@ function primaryEntityOf(stage: JourneyStage): string | null {
     return evidence?.id ?? null;
 }
 
-/** Merges journeys that share at least two real graph entities. */
-function mergeClusters(journeys: Journey[]): Journey[] {
-
-    const clusters: number[] = journeys.map((_, index) => index);
-
-    const find = (index: number): number => {
-        let current = index;
-        while (clusters[current] !== current) {
-            current = clusters[current];
-        }
-        return current;
-    };
-
-    const union = (a: number, b: number): void => {
-        const rootA = find(a);
-        const rootB = find(b);
-        if (rootA !== rootB) {
-            clusters[rootB] = rootA;
-        }
-    };
-
-    const entitySets = journeys.map(entityIdsOf);
-
-    for (let a = 0; a < journeys.length; a += 1) {
-        for (let b = a + 1; b < journeys.length; b += 1) {
-            let shared = 0;
-            for (const id of entitySets[a]) {
-                if (entitySets[b].has(id)) {
-                    shared += 1;
-                }
-            }
-            if (shared >= 2) {
-                union(a, b);
-            }
-        }
-    }
-
-    const groups = new Map<number, number[]>();
-    for (let index = 0; index < journeys.length; index += 1) {
-        const root = find(index);
-        groups.set(root, [...(groups.get(root) ?? []), index]);
-    }
-
-    const result: Journey[] = [];
-
-    for (const indices of groups.values()) {
-        if (indices.length === 1) {
-            result.push(journeys[indices[0]]);
-            continue;
-        }
-        result.push(mergeJourneys(indices.map((index) => journeys[index])));
-    }
-
-    return result;
+interface JourneyLink {
+    from: number;
+    to: number;
 }
 
+/*
+ * Longest chain depth over the navigation links. A journey that navigates to
+ * another journey's page gets a higher depth, so a merged flow can be ordered
+ * page-by-page instead of by workflow id.
+ */
+function computeChainDepth(size: number, links: JourneyLink[]): number[] {
+
+    const adjacency: number[][] = Array.from({ length: size }, () => []);
+
+    for (const link of links) {
+        adjacency[link.from].push(link.to);
+    }
+
+    const depth = new Array<number>(size).fill(0);
+    const visiting = new Set<number>();
+
+    const visit = (index: number): number => {
+
+        if (visiting.has(index)) {
+            return depth[index] ?? 0;
+        }
+
+        visiting.add(index);
+
+        let best = 0;
+
+        for (const next of adjacency[index]) {
+            best = Math.max(best, visit(next) + 1);
+        }
+
+        visiting.delete(index);
+        depth[index] = best;
+
+        return best;
+    };
+
+    for (let index = 0; index < size; index += 1) {
+        visit(index);
+    }
+
+    return depth;
+}
+
+/*
+ * Joins chained page flows into one journey, in the given (chain) order.
+ * Stages keep their first-appearance order, and consecutive members are linked
+ * with a navigation edge so the flow reads as one continuous path.
+ */
 function mergeJourneys(members: Journey[]): Journey {
 
-    const stageByKey = new Map<string, JourneyStage>();
-    const remap = new Map<string, string>();
+    const stages: JourneyStage[] = [];
+    const stageKeyToId = new Map<string, string>();
+    const memberRemaps: Map<string, string>[] = [];
 
     for (const journey of members) {
-        for (const stage of journey.stages) {
-            const key = primaryEntityOf(stage) ?? `${journey.id}:${stage.id}`;
-            const stageId = stageByKey.has(key)
-                ? stageByKey.get(key)!.id
-                : `stage:${key.replace(/[^a-zA-Z0-9._-]+/g, "-")}`;
 
-            if (!stageByKey.has(key)) {
-                stageByKey.set(key, { ...stage, id: stageId });
+        const remap = new Map<string, string>();
+
+        for (const stage of journey.stages) {
+
+            const key = primaryEntityOf(stage) ?? `${journey.id}:${stage.id}`;
+
+            let id = stageKeyToId.get(key);
+
+            if (!id) {
+                id = `stage:merged:${stages.length}`;
+                stageKeyToId.set(key, id);
+                stages.push({ ...stage, id });
             }
-            remap.set(stage.id, stageId);
+
+            remap.set(stage.id, id);
+        }
+
+        memberRemaps.push(remap);
+    }
+
+    const edgeMap = new Map<string, JourneyEdge>();
+
+    const addEdge = (edge: Omit<JourneyEdge, "id">): void => {
+
+        if (edge.sourceStageId === edge.targetStageId) {
+            return;
+        }
+
+        const key = `${edge.sourceStageId}|${edge.targetStageId}|${edge.relationshipType}`;
+
+        if (edgeMap.has(key)) {
+            return;
+        }
+
+        edgeMap.set(key, { ...edge, id: `edge:merged:${edgeMap.size}` });
+    };
+
+    for (let index = 0; index < members.length; index += 1) {
+
+        const remap = memberRemaps[index];
+
+        for (const edge of members[index].edges) {
+
+            const source = remap.get(edge.sourceStageId);
+            const target = remap.get(edge.targetStageId);
+
+            if (!source || !target) {
+                continue;
+            }
+
+            addEdge({
+                sourceStageId: source,
+                targetStageId: target,
+                relationshipType: edge.relationshipType,
+                condition: edge.condition,
+                provenance: edge.provenance
+            });
         }
     }
 
-    const stages = [...stageByKey.values()];
+    /* Connect consecutive members: last stage of one page → first of the next. */
+    for (let index = 1; index < members.length; index += 1) {
 
-    const edgeMap = new Map<string, JourneyEdge>();
-    for (const journey of members) {
-        for (const edge of journey.edges) {
-            const source = remap.get(edge.sourceStageId);
-            const target = remap.get(edge.targetStageId);
-            if (!source || !target || source === target) {
-                continue;
-            }
-            edgeMap.set(`${source}|${target}|${edge.relationshipType}`, {
-                ...edge,
-                sourceStageId: source,
-                targetStageId: target
+        const previous = members[index - 1];
+        const next = members[index];
+        const previousRemap = memberRemaps[index - 1];
+        const nextRemap = memberRemaps[index];
+
+        const previousLast = previous.stages.length
+            ? previousRemap.get(previous.stages[previous.stages.length - 1].id)
+            : undefined;
+        const nextFirst = next.stages.length
+            ? nextRemap.get(next.stages[0].id)
+            : undefined;
+
+        if (previousLast && nextFirst) {
+            addEdge({
+                sourceStageId: previousLast,
+                targetStageId: nextFirst,
+                relationshipType: "navigation",
+                provenance: [
+                    {
+                        kind: "navigation",
+                        label: "continued from the previous page"
+                    }
+                ]
             });
         }
     }
 
     const branchMap = new Map<string, JourneyBranch>();
-    for (const journey of members) {
-        for (const branch of journey.branches) {
+
+    for (let index = 0; index < members.length; index += 1) {
+
+        const remap = memberRemaps[index];
+
+        for (const branch of members[index].branches) {
+
             const stageId = remap.get(branch.stageId) ?? branch.stageId;
+            const pathStageIds = [
+                ...new Set(
+                    branch.pathStageIds
+                        .map((id) => remap.get(id))
+                        .filter((id): id is string => Boolean(id))
+                )
+            ];
+
+            if (pathStageIds.length === 0) {
+                continue;
+            }
+
             branchMap.set(`${branch.label}|${stageId}`, {
                 ...branch,
                 stageId,
-                pathStageIds: [
-                    ...new Set(
-                        branch.pathStageIds
-                            .map((id) => remap.get(id))
-                            .filter((id): id is string => Boolean(id))
-                    )
-                ]
+                pathStageIds
             });
         }
     }
@@ -567,6 +668,10 @@ function mergeJourneys(members: Journey[]): Journey {
         ...first,
         id: `journey:merged:${first.id.replace(/^journey:/, "")}`,
         description: stages.map((stage) => stage.label).slice(0, 4).join(" → "),
+        pathSentence: stages
+            .map((stage) => stage.label)
+            .filter(Boolean)
+            .join(" → "),
         stages,
         edges: [...edgeMap.values()],
         branches: [...branchMap.values()],
@@ -574,10 +679,14 @@ function mergeJourneys(members: Journey[]): Journey {
             ...first.provenance,
             {
                 kind: "step",
-                label: `merged ${members.length} workflows by shared entities`
+                label: `merged ${members.length} page flows`
             }
         ],
-        completeness: "partial",
+        completeness: members.every(
+            (member) => member.completeness === "complete"
+        )
+            ? "complete"
+            : "partial",
         workflowIds: members.flatMap((journey) => journey.workflowIds)
     };
 }
@@ -585,7 +694,9 @@ function mergeJourneys(members: Journey[]): Journey {
 /**
  * Builds validated business journeys from the stored graph. The graph is the
  * single source of evidence; invalid stages/edges are dropped by
- * journey-validation, never displayed.
+ * journey-validation, never displayed. Separate page flows are chained only
+ * when a real `navigate()` target resolves (through the route table) to a page
+ * another flow contains.
  */
 export function buildJourneys(
     repository: string,
@@ -599,12 +710,114 @@ export function buildJourneys(
             .filter((node) => node.type === "File")
             .map((node) => node.filePath)
     );
+    const routeTable = buildRouteTable(graph);
 
     const base = workflows.map((workflow) =>
         journeyFromWorkflow(repository, workflow, graph)
     );
 
-    const merged = mergeClusters(base);
+    /* Where each flow navigates to, resolved to a real page entity. */
+    const exits = workflows.map((workflow) => {
+
+        const targets = new Set<string>();
+
+        for (const step of workflow.steps) {
+
+            if (step.kind !== "navigation" || !step.targetPath) {
+                continue;
+            }
+
+            const entity = resolvePathToEntity(routeTable, step.targetPath);
+
+            if (entity) {
+                targets.add(entity);
+            }
+        }
+
+        return [...targets];
+    });
+
+    const owners = new Map<string, number[]>();
+
+    base.forEach((journey, index) => {
+        for (const id of entityIdsOf(journey)) {
+            owners.set(id, [...(owners.get(id) ?? []), index]);
+        }
+    });
+
+    const links: JourneyLink[] = [];
+
+    for (let from = 0; from < base.length; from += 1) {
+        for (const entity of exits[from]) {
+            for (const to of owners.get(entity) ?? []) {
+                if (to !== from) {
+                    links.push({ from, to });
+                }
+            }
+        }
+    }
+
+    const entitySets = base.map(entityIdsOf);
+    const parent = base.map((_, index) => index);
+
+    const find = (index: number): number => {
+        let current = index;
+        while (parent[current] !== current) {
+            current = parent[current];
+        }
+        return current;
+    };
+
+    const union = (a: number, b: number): void => {
+        const rootA = find(a);
+        const rootB = find(b);
+        if (rootA !== rootB) {
+            parent[rootB] = rootA;
+        }
+    };
+
+    for (const link of links) {
+        union(link.from, link.to);
+    }
+
+    /* Legacy fallback: flows sharing two or more entities still merge. */
+    for (let a = 0; a < base.length; a += 1) {
+        for (let b = a + 1; b < base.length; b += 1) {
+            let shared = 0;
+            for (const id of entitySets[a]) {
+                if (entitySets[b].has(id)) {
+                    shared += 1;
+                }
+            }
+            if (shared >= 2) {
+                union(a, b);
+            }
+        }
+    }
+
+    const depth = computeChainDepth(base.length, links);
+    const groups = new Map<number, number[]>();
+
+    for (let index = 0; index < base.length; index += 1) {
+        const root = find(index);
+        groups.set(root, [...(groups.get(root) ?? []), index]);
+    }
+
+    const merged: Journey[] = [];
+
+    for (const indices of groups.values()) {
+
+        if (indices.length === 1) {
+            merged.push(base[indices[0]]);
+            continue;
+        }
+
+        const ordered = [...indices].sort(
+            (a, b) => depth[b] - depth[a] || a - b
+        );
+
+        merged.push(mergeJourneys(ordered.map((index) => base[index])));
+    }
 
     const validated: Journey[] = [];
 

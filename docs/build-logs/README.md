@@ -14,18 +14,21 @@ This document is written in plain, natural language in three sections:
 2. **Every feature explained** — what each part of the product does, one by one.
 3. **The complete project workflow** — the full journey of one repository, start to finish.
 
-A note on current state: the project is at **Build 8.2 (coremation journeys)**. Coremation now
-reconstructs **business journeys** — each a set of business stages (user action, processing,
-backend, data, decision, outcome) grouped from the stored evidence, with stage edges, branches and
-a completeness flag. The UI is a full-size, pannable/zoomable concept map with clickable stage cards
-and an explanation card (Before/After, evidence, secure source view). A validated, optional Groq
-layer may re-word journeys/stages but never changes structure. Per-build history below.
+A note on current state: the project is at **Build 8.3 (coremation accurate workflows)**. Coremation
+now resolves a URL back to the page component it renders (a frontend **route table**), chains
+separate page flows into one end-to-end **business journey** using only real `<Route>` /
+`navigate()` / `<Link>` evidence, and computes completeness from evidence instead of assuming
+`partial`. The UI is a full-size, pannable/zoomable **animated** concept map — glowing, self-drawing
+branches, a travelling glow dot, Play/Pause/Replay/speed — whose points open an animated card with
+the whole flow in plain language (toggle / Escape / click-outside to close). A validated, optional
+Groq layer may re-word journeys/stages but never changes structure. Per-build history below.
 
 **Build logs:** Build 01 `build-01-prototype-test01.md` · 02 `build-02-kg-relevance-ui.md` ·
 03 `build-03-graph-navigation.md` · 04 `build-04-analysis-reports.md` · 05 `build-05-coremation.md`
 (closed) · 06 `build-06-auth-and-ownership.md` (closed) · 07 `build-07-upload-and-async-analysis.md`
 (closed) · 08 `build-08-coremation-workflow-intelligence.md` (closed) · 8.1 `build-8.1-coremation-journeys.md` (closed) · 8.2
-[`build-8.2-coremation-journeys-engine.md`](./build-8.2-coremation-journeys-engine.md) (current).
+`build-8.2-coremation-journeys-engine.md` (closed) · 8.3
+[`build-8.3-coremation-accurate-workflows.md`](./build-8.3-coremation-accurate-workflows.md) (current).
 
 ---
 
@@ -177,10 +180,12 @@ graph** action, and view state (zoom, pan, dragged positions) persists across fi
 changes, searches and tab switches; a fresh layout is auto-fitted once, only when a
 different repository is loaded.
 
-- **Filters** (reversible, never mutate the source graph): scope Application ↔ Full,
-  node type, relationship type, directory, and a "focus selected plus neighbours" mode.
-- **Search**: find any node by name or path, jump to it, and — if it is currently hidden
-  by filters — offer to reveal it by relaxing exactly the filters that exclude it.
+- **Filters** (reversible, never mutate the source graph): scope Application ↔ Full, a single
+  combined **Show** list of node types + relationship types, and a "focus selected plus
+  neighbours" mode. Connecting lines are drawn pure white.
+- **Search**: a full-width bar pinned at the top of the graph panel; find any node by name or path,
+  jump to it, and — if it is currently hidden by filters — offer to reveal it by relaxing exactly
+  the filters that exclude it.
 - **Architectural icon overlay** (experimental, visualisation-only): small heuristic icons
   for roles like database / auth / api, clearly labelled as guesses that may be wrong.
 - **Details panel**: clicking a node shows its type, file path, line range, and its
@@ -233,8 +238,7 @@ module resolution, classification, scope, graph building, LLM boundary, and a ga
 Neo4j round-trip that self-skips when the database is down) and the frontend (pure filter/
 search/layout/coremation logic plus component interaction tests). They now also cover
 authentication and two-user ownership, using mocked Supabase clients so **no real credentials
-are needed** to run them. The suites currently run **15 backend files / 127 tests** (126
-passing, 1 gated Neo4j round-trip skipped) and **14 frontend files / 124 tests**, all green.
+are needed** to run them. The suites currently run **27 backend files / 197 tests** and **15 frontend files / 107 tests**, all green.
 
 ### 2.12 Accounts, authentication and session (Build 06)
 A user creates an account (name, email, password) or logs in on a CodeAtlas-styled screen;
@@ -304,6 +308,25 @@ when they share at least two real graph entities (merged journeys are marked `pa
 deterministic fallback. The frontend renders a full-size, pannable/zoomable SVG concept map with
 auto-play + Replay, large stage cards, branch edges, and a click-through explanation card showing
 Before/After, evidence and secure source access.
+
+### 2.18 Accurate multi-page workflows and the animated concept map (Build 8.3)
+Coremation no longer fragments a multi-page app into separate call paths. A new frontend **route
+table** (`backend/src/services/workflow/route-table.ts`) maps a normalised URL path to the page
+**entity** that path renders, using only entities already in the graph (same-file function first,
+then a unique repository-wide match; anything ambiguous is left unresolved, never guessed).
+`navigation.extractor.ts` now reads the page component from `element={<Page/>}` / `Component` /
+`component`, records `<Route index>`, and walks nested `createBrowserRouter` children. `buildJourneys`
+resolves each flow's static `navigate()` targets through the route table and **chains** the flows it
+connects into one journey (ordered by navigation depth, with a connecting edge), computes
+completeness from evidence (no more forced `partial`), and falls back to the full-reach path when a
+guarded handler's unconditional main path is a single step. Every journey carries a deterministic
+`pathSentence` — the whole flow in plain language. The map is now animated: a glow filter, edges that
+draw themselves in, a travelling glow dot, dashed branch edges, Play/Pause/Replay and 0.5×/1×/2×
+speed controls (all respecting reduced-motion). Clicking a point opens an animated card showing the
+short description, the **whole flow** (current stage highlighted), Before/After, evidence and
+**View code**; a second click (or Escape / click-outside) animates it closed. The unused
+`frontend/src/coremation.ts` playback engine and its tests were removed. No new dependency, no DB
+migration, no graph-schema change.
 
 ---
 
@@ -380,20 +403,20 @@ one-line **Core purpose** summary, grounded in that function's captured source s
 its CALLS context. It appears below the node's statistics, with loading and error states,
 and is cached per repository + node.
 
-**Step 11 — Reconstruct and play a workflow (Coremation).** Opening the **Coremation**
-tab asks the backend to reconstruct candidate workflows from the graph and its evidence.
-The backend finds entry candidates (route handlers and exported callables that start
-something), walks the ordered, branch-aware CALLS occurrences (breaking cycles and
-respecting hard limits), follows a client request through its route into the handler, and
-returns the workflows with full provenance. The tab renders the workflow, lets the user
-switch between its main/branch/error paths, and animates a simulated traversal with a
-moving marker. Playback is entirely local — animation never issues a request. An optional
-**Improve labels (AI)** action asks the model to re-word titles and labels only, validated
-field by field; structure always comes from the deterministic reconstruction.
+**Step 11 — Reconstruct and watch business journeys (Coremation).** Opening the **Coremation**
+tab asks the backend to reconstruct candidate workflows from the graph and its evidence, resolve
+each flow's navigation targets through the route table, and chain the page flows into end-to-end
+**business journeys** (stages, edges, branches, evidence-derived completeness). The tab renders a
+full-size, pannable/zoomable concept map with glowing, self-drawing edges, a travelling glow dot and
+a live sweep (Play/Pause/Replay/speed). Clicking a point opens an animated card with a plain-language
+description, the **whole flow**, Before/After, evidence and **View code**; a second click (or Escape /
+click-outside) animates it closed. An optional, validated Groq layer may re-word journeys/stages but
+never changes structure. All motion is local and respects reduced-motion.
 
-**Step 12 — Reload later.** The user can leave and come back: **Load stored graph** calls
-`GET /api/graph?repository=<id>`, which — after checking that the caller owns that repository —
-reads the graph back from Neo4j (or the in-memory fallback) so the same graph re-renders.
+**Step 12 — Reload later.** The user can leave and come back: after a job completes the dashboard
+loads the graph, and reopening an active job resumes it — `GET /api/graph?repository=<id>` (after
+checking ownership) reads the graph back from Neo4j (or the in-memory fallback). The manual
+"Load stored graph" button was removed; loading follows the job lifecycle.
 
 **In one line:** sign up and log in (Supabase Auth) → upload a ZIP owned by your account → store
 it in private Cloudflare R2 and queue a PostgreSQL job → a separate worker claims it and safely

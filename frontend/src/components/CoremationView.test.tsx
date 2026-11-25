@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CoremationView from "./CoremationView";
@@ -121,7 +121,75 @@ describe("Build 8.2 — journey concept map", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Close explanation" }));
 
-        expect(screen.queryByText("Before")).toBeNull();
+        await waitFor(() => expect(screen.queryByText("Before")).toBeNull());
+    });
+
+    it("closes the card when the same point is clicked again", async () => {
+        render(<CoremationView repository="demo" />);
+
+        const stage = await screen.findByRole("button", { name: "Check account" });
+
+        fireEvent.click(stage);
+        expect(await screen.findByText("Before")).toBeInTheDocument();
+
+        fireEvent.click(stage);
+        await waitFor(() => expect(screen.queryByText("Before")).toBeNull());
+    });
+
+    it("closes the card on Escape", async () => {
+        render(<CoremationView repository="demo" />);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Check account" }));
+        expect(await screen.findByText("Before")).toBeInTheDocument();
+
+        fireEvent.keyDown(document, { key: "Escape" });
+
+        await waitFor(() => expect(screen.queryByText("Before")).toBeNull());
+    });
+
+    it("shows the whole flow in the explanation card", async () => {
+        render(<CoremationView repository="demo" />);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Check account" }));
+
+        expect(await screen.findByText("The whole flow")).toBeInTheDocument();
+    });
+
+    it("offers playback speed controls", async () => {
+        render(<CoremationView repository="demo" />);
+
+        await screen.findAllByText("Log in");
+
+        expect(screen.getByRole("button", { name: "Speed 2x" })).toBeInTheDocument();
+    });
+
+    it("renders branch edges distinctly", async () => {
+        fetchJourneysMock.mockResolvedValue({
+            ...list,
+            journeys: [
+                {
+                    ...journey,
+                    edges: [
+                        ...journey.edges,
+                        {
+                            id: "branch",
+                            sourceStageId: "stage:1",
+                            targetStageId: "stage:2",
+                            relationshipType: "branch",
+                            provenance: []
+                        }
+                    ]
+                }
+            ]
+        } as unknown as JourneyListResponse);
+
+        const { container } = render(<CoremationView repository="demo" />);
+
+        await screen.findAllByText("Log in");
+
+        await waitFor(() =>
+            expect(container.querySelector('[data-branch="true"]')).not.toBeNull()
+        );
     });
 
     it("loads source evidence for the selected stage", async () => {

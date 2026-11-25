@@ -837,6 +837,9 @@ export function buildWorkflows(
                     entityId: navigation.callerId,
                     filePath: navigation.filePath,
                     line: navigation.line,
+                    targetPath: navigation.targetStatic
+                        ? navigation.targetPath
+                        : undefined,
                     evidence: navigation.targetStatic ? "resolved" : "ambiguous"
                 }, "navigation");
             }

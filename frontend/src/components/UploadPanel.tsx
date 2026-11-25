@@ -3,10 +3,9 @@ import { useRef, useState } from "react";
 interface Props {
     busy: boolean;
     onAnalyze: (file: File) => void;
-    onLoad: () => void;
 }
 
-export default function UploadPanel({ busy, onAnalyze, onLoad }: Props) {
+export default function UploadPanel({ busy, onAnalyze }: Props) {
 
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [fileName, setFileName] = useState("");
@@ -42,14 +41,6 @@ export default function UploadPanel({ busy, onAnalyze, onLoad }: Props) {
                 }}
             >
                 {busy ? "Working..." : "Analyze repository"}
-            </button>
-
-            <button
-                className="rounded border border-neutral-800 px-3 py-2 text-sm font-medium text-white hover:border-white disabled:opacity-40"
-                disabled={busy}
-                onClick={onLoad}
-            >
-                Load stored graph
             </button>
         </div>
     );

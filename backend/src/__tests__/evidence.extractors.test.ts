@@ -122,6 +122,58 @@ describe("navigation extraction (Build 08)", () => {
         expect(navigate).toBeDefined();
         expect(navigate?.targetStatic).toBe(false);
     });
+
+    it("reads the page component out of <Route element={<Page/>}>", () => {
+        const navigations = extractNavigations(
+            ast(
+                `export function App() { return (
+                    <Routes>
+                        <Route path="/dashboard" element={<Dashboard/>} />
+                    </Routes>
+                ); }`,
+                true
+            ),
+            "src/App.tsx"
+        );
+
+        const route = navigations.find((entry) => entry.kind === "route-def");
+
+        expect(route?.targetPath).toBe("/dashboard");
+        expect(route?.componentName).toBe("Dashboard");
+    });
+
+    it("records an index route against its parent path", () => {
+        const navigations = extractNavigations(
+            ast(`const r = <Route index element={<Home/>} />;`, true),
+            "src/App.tsx"
+        );
+
+        const route = navigations.find((entry) => entry.kind === "route-def");
+
+        expect(route?.targetPath).toBe("/");
+        expect(route?.componentName).toBe("Home");
+    });
+
+    it("walks nested createBrowserRouter children", () => {
+        const navigations = extractNavigations(
+            ast(
+                `const router = createBrowserRouter([
+                    { path: "/", element: <Layout/>, children: [
+                        { path: "login", element: <Login/> }
+                    ]}
+                ]);`,
+                true
+            ),
+            "src/router.tsx"
+        );
+
+        const routes = navigations.filter((entry) => entry.kind === "route-def");
+
+        expect(routes.map((entry) => entry.targetPath)).toContain("/login");
+        expect(routes.find((entry) => entry.targetPath === "/login")?.componentName).toBe(
+            "Login"
+        );
+    });
 });
 
 describe("database operation extraction (Build 08)", () => {

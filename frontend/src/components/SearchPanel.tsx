@@ -21,7 +21,6 @@ interface Props {
 const REASON_TEXT: Record<HiddenReason, string> = {
     "node-type": "its node type is filtered out",
     scope: "it is outside the Application scope",
-    directory: "a directory filter excludes it",
     focus: "a focus filter excludes it"
 };
 

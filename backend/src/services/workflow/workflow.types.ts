@@ -68,6 +68,8 @@ export interface WorkflowStep {
     awaited?: boolean;
     /** Source order within the caller. NOT proven runtime order. */
     sequence?: number;
+    /** Static target path for a navigation step (Build 8.3). */
+    targetPath?: string;
     evidence: EvidenceState;
     /** Only ever set after validation of a model response. */
     aiLabel?: string;

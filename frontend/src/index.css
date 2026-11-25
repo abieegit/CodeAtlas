@@ -34,3 +34,79 @@ body {
     background: #404040;
 }
 
+/* Build 8.3 — Coremation concept-map motion (pure CSS, no library). */
+@keyframes journey-draw {
+    from {
+        stroke-dashoffset: 1200;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes journey-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+@keyframes journey-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes journey-card-out {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(8px) scale(0.95);
+    }
+}
+
+.journey-edge {
+    transition: stroke 200ms ease, stroke-width 200ms ease;
+}
+
+.journey-edge-active {
+    filter: url(#journey-glow);
+    animation: journey-pulse 1.4s ease-in-out infinite;
+}
+
+.journey-edge-draw {
+    stroke-dasharray: 1200;
+    animation: journey-draw 700ms ease-out both;
+}
+
+.journey-card {
+    animation: journey-card-in 180ms ease-out;
+}
+
+.journey-card-closing {
+    animation: journey-card-out 150ms ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .journey-edge-draw,
+    .journey-edge-active,
+    .journey-card,
+    .journey-card-closing {
+        animation: none;
+    }
+    .journey-edge-draw {
+        stroke-dasharray: none;
+    }
+}
+

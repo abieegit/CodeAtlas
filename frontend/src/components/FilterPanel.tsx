@@ -7,7 +7,6 @@ import {
 interface Props {
     filters: FilterState;
     onChange: (filters: FilterState) => void;
-    directories: string[];
     selectedId: string | null;
 }
 
@@ -17,10 +16,18 @@ function toggle<T>(list: T[], value: T): T[] {
         : [...list, value];
 }
 
+/*
+ * Method and Variable are intentionally not offered as checkboxes: they are
+ * not useful at the business level. Their nodes stay enabled (defaultFilters
+ * still includes them) so removing the checkbox never hides data.
+ */
+const VISIBLE_ENTITY_TYPES = ALL_ENTITY_TYPES.filter(
+    (type) => type !== "Method" && type !== "Variable"
+);
+
 export default function FilterPanel({
     filters,
     onChange,
-    directories,
     selectedId
 }: Props) {
 
@@ -49,10 +56,10 @@ export default function FilterPanel({
 
             <fieldset>
                 <legend className="mb-1 font-semibold text-neutral-300">
-                    Node types
+                    Show
                 </legend>
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
-                    {ALL_ENTITY_TYPES.map((type) => (
+                    {VISIBLE_ENTITY_TYPES.map((type) => (
                         <label
                             key={type}
                             className="flex items-center gap-1 text-neutral-400"
@@ -70,14 +77,7 @@ export default function FilterPanel({
                             {type}
                         </label>
                     ))}
-                </div>
-            </fieldset>
 
-            <fieldset>
-                <legend className="mb-1 font-semibold text-neutral-300">
-                    Relationships
-                </legend>
-                <div className="flex flex-wrap gap-x-3 gap-y-1">
                     {ALL_RELATIONSHIP_TYPES.map((type) => (
                         <label
                             key={type}
@@ -101,27 +101,6 @@ export default function FilterPanel({
                     ))}
                 </div>
             </fieldset>
-
-            <label className="flex flex-col gap-1 text-neutral-400">
-                <span className="font-semibold text-neutral-300">Directory</span>
-                <select
-                    className="rounded border border-neutral-800 bg-neutral-950 px-2 py-1 text-white"
-                    value={filters.directory ?? ""}
-                    onChange={(event) =>
-                        onChange({
-                            ...filters,
-                            directory: event.target.value || null
-                        })
-                    }
-                >
-                    <option value="">All</option>
-                    {directories.map((directory) => (
-                        <option key={directory} value={directory}>
-                            {directory}
-                        </option>
-                    ))}
-                </select>
-            </label>
 
             <button
                 className={

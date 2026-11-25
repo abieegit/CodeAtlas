@@ -95,34 +95,6 @@ export default function App() {
 
     }, []);
 
-    const handleLoad = useCallback(async () => {
-
-        setBusy(true);
-        setSelected(null);
-        setStatus("Loading stored graph...");
-
-        try {
-
-            const stored = await loadGraph(repositoryKey || undefined);
-
-            setGraph(stored);
-            setFilters(defaultFilters());
-            setStatus(
-                `Loaded ${stored.nodes.length} nodes from Neo4j` +
-                    (repository ? ` (${repository})` : "")
-            );
-
-        } catch (error) {
-
-            setStatus(`Error: ${(error as Error).message}`);
-
-        } finally {
-
-            setBusy(false);
-        }
-
-    }, [repositoryKey, repository]);
-
     /**
      * Build 07: when a job finishes, load its graph into the existing viewer.
      */
@@ -207,24 +179,6 @@ export default function App() {
         [graph, filters]
     );
 
-    const directories = useMemo(() => {
-
-        if (!graph) {
-            return [];
-        }
-
-        const set = new Set<string>();
-
-        for (const node of graph.nodes) {
-            if (node.type === "Directory" && node.filePath) {
-                set.add(node.filePath);
-            }
-        }
-
-        return [...set].sort();
-
-    }, [graph]);
-
     return (
         <div className="flex h-full flex-col bg-black text-white">
             <header className="flex items-center justify-between gap-4 border-b border-neutral-800 bg-black px-4 py-3">
@@ -273,7 +227,6 @@ export default function App() {
                     <UploadPanel
                         busy={busy}
                         onAnalyze={handleAnalyze}
-                        onLoad={handleLoad}
                     />
 
                     {activeJobId && (
@@ -285,13 +238,6 @@ export default function App() {
 
                     {graph && view === "graph" && (
                         <>
-                            <SearchPanel
-                                graph={graph}
-                                filters={filters}
-                                onSelectResult={handleSearchSelect}
-                                onRevealResult={handleSearchReveal}
-                            />
-
                             <div className="flex items-center gap-2">
                                 <button
                                     className="rounded border border-neutral-800 px-2 py-1 text-xs text-neutral-300 hover:border-white hover:text-white"
@@ -333,7 +279,6 @@ export default function App() {
                             <FilterPanel
                                 filters={filters}
                                 onChange={setFilters}
-                                directories={directories}
                                 selectedId={selected?.id ?? null}
                             />
                         </>
@@ -348,66 +293,79 @@ export default function App() {
                     <p className="text-xs text-neutral-400">{status}</p>
                 </aside>
 
-                <main className="relative min-h-0 flex-1 bg-black">
-                    {!graph ? (
-                        <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                            Upload a repository ZIP to build its knowledge graph.
+                <main className="relative flex min-h-0 flex-1 flex-col bg-black">
+                    {graph && view === "graph" && (
+                        <div className="w-full border-b border-neutral-800 bg-black p-2">
+                            <SearchPanel
+                                graph={graph}
+                                filters={filters}
+                                onSelectResult={handleSearchSelect}
+                                onRevealResult={handleSearchReveal}
+                            />
                         </div>
-                    ) : (
-                        <>
-                            {/*
-                             * The graph stays mounted when another tab is
-                             * shown so zoom, pan and node positions survive
-                             * tab switches.
-                             */}
-                            <div
-                                className={
-                                    "absolute inset-0 " +
-                                    (view === "graph" ? "" : "hidden")
-                                }
-                            >
-                                {visibleGraph &&
-                                visibleGraph.nodes.length > 0 ? (
-                                    <GraphView
-                                        ref={graphViewRef}
-                                        graph={visibleGraph}
-                                        selectedId={selected?.id ?? null}
-                                        onSelect={handleSelect}
-                                        layoutKey={repositoryKey || "all"}
-                                        showIcons={showIcons}
-                                    />
-                                ) : (
-                                    <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                                        No nodes match the current filters.
-                                    </div>
-                                )}
-                            </div>
-
-                            {view === "report" &&
-                                (repository !== "" ? (
-                                    <AnalysisReportView
-                                        repository={repositoryKey}
-                                        repositoryName={repository}
-                                    />
-                                ) : (
-                                    <div className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">
-                                        Analyze a repository first — the
-                                        report is generated per stored
-                                        repository.
-                                    </div>
-                                ))}
-
-                            {view === "coremation" &&
-                                (repository !== "" ? (
-                                    <CoremationView repository={repositoryKey} />
-                                ) : (
-                                    <div className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">
-                                        Analyze a repository first — workflows
-                                        are reconstructed per stored repository.
-                                    </div>
-                                ))}
-                        </>
                     )}
+
+                    <div className="relative min-h-0 flex-1">
+                        {!graph ? (
+                            <div className="flex h-full items-center justify-center text-sm text-neutral-500">
+                                Upload a repository ZIP to build its knowledge graph.
+                            </div>
+                        ) : (
+                            <>
+                                {/*
+                                 * The graph stays mounted when another tab is
+                                 * shown so zoom, pan and node positions survive
+                                 * tab switches.
+                                 */}
+                                <div
+                                    className={
+                                        "absolute inset-0 " +
+                                        (view === "graph" ? "" : "hidden")
+                                    }
+                                >
+                                    {visibleGraph &&
+                                    visibleGraph.nodes.length > 0 ? (
+                                        <GraphView
+                                            ref={graphViewRef}
+                                            graph={visibleGraph}
+                                            selectedId={selected?.id ?? null}
+                                            onSelect={handleSelect}
+                                            layoutKey={repositoryKey || "all"}
+                                            showIcons={showIcons}
+                                        />
+                                    ) : (
+                                        <div className="flex h-full items-center justify-center text-sm text-neutral-500">
+                                            No nodes match the current filters.
+                                        </div>
+                                    )}
+                                </div>
+
+                                {view === "report" &&
+                                    (repository !== "" ? (
+                                        <AnalysisReportView
+                                            repository={repositoryKey}
+                                            repositoryName={repository}
+                                        />
+                                    ) : (
+                                        <div className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">
+                                            Analyze a repository first — the
+                                            report is generated per stored
+                                            repository.
+                                        </div>
+                                    ))}
+
+                                {view === "coremation" &&
+                                    (repository !== "" ? (
+                                        <CoremationView repository={repositoryKey} />
+                                    ) : (
+                                        <div className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">
+                                            Analyze a repository first — workflows
+                                            are reconstructed per stored repository.
+                                        </div>
+                                    ))}
+                            </>
+                        )}
+                    </div>
                 </main>
 
                 {graph && view === "graph" && (
