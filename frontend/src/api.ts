@@ -7,7 +7,23 @@ import type {
 } from "./workflow";
 import { supabase } from "./lib/supabase";
 
-const BASE = "/api";
+/**
+ * Resolves the API base URL (Build 9.1.2).
+ *
+ * In development the Vite proxy forwards "/api" to localhost:5000, so the
+ * relative default is kept. In production the frontend and API are deployed
+ * separately, so VITE_API_URL supplies the API origin. No production domain is
+ * hardcoded, and a trailing slash is tolerated.
+ */
+export function resolveApiBase(configured?: string): string {
+    const value = (configured ?? "").trim();
+    if (value === "") {
+        return "/api";
+    }
+    return `${value.replace(/\/+$/, "")}/api`;
+}
+
+const BASE = resolveApiBase(import.meta.env.VITE_API_URL);
 
 /**
  * Builds the Authorization header from the current Supabase session (Build 06).

@@ -1,0 +1,29 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "rewrites": [
+        {
+            "source": "/features",
+            "destination": "/index.html"
+        },
+        {
+            "source": "/pricing",
+            "destination": "/index.html"
+        },
+        {
+            "source": "/docs",
+            "destination": "/index.html"
+        },
+        {
+            "source": "/about",
+            "destination": "/index.html"
+        },
+        {
+            "source": "/choose-plan",
+            "destination": "/index.html"
+        },
+        {
+            "source": "/app",
+            "destination": "/index.html"
+        }
+    ]
+}

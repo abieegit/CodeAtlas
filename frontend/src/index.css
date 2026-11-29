@@ -34,6 +34,22 @@ body {
     background: #404040;
 }
 
+/* Build 9.1.2 — public site: visible keyboard focus on links and buttons. */
+a:focus-visible,
+button:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}
+
+/* Build 9.1.2 — inline code inside the public documentation pages. */
+.site-prose code {
+    border-radius: 4px;
+    background: #171717;
+    padding: 0.1rem 0.3rem;
+    font-size: 0.85em;
+    color: #e5e5e5;
+}
+
 /* Build 8.3 — Coremation concept-map motion (pure CSS, no library). */
 @keyframes journey-draw {
     from {
