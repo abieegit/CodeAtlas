@@ -26,7 +26,7 @@ export default function PipelineDiagram() {
 
     return (
         <figure className="w-full">
-            <div className="overflow-x-auto rounded-lg border border-neutral-800 bg-neutral-950 p-4">
+            <div className="glass-panel overflow-x-auto rounded-2xl p-5">
                 <svg
                     role="img"
                     aria-label="Pipeline: ZIP upload to private R2 storage, a PostgreSQL job queue, an analysis worker, Neo4j, and the REST API."
@@ -36,6 +36,10 @@ export default function PipelineDiagram() {
                     className="mx-auto block h-auto max-w-none"
                 >
                     <defs>
+                        <linearGradient id="pipeline-box" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="rgba(99, 102, 241, 0.16)" />
+                            <stop offset="100%" stopColor="rgba(10, 12, 22, 0.9)" />
+                        </linearGradient>
                         <marker
                             id="pipeline-arrow"
                             markerWidth="8"
@@ -44,7 +48,7 @@ export default function PipelineDiagram() {
                             refY="4"
                             orient="auto"
                         >
-                            <path d="M0,0 L8,4 L0,8 z" fill="#525252" />
+                            <path d="M0,0 L8,4 L0,8 z" fill="#818cf8" />
                         </marker>
                     </defs>
 
@@ -57,9 +61,9 @@ export default function PipelineDiagram() {
                                     y={26}
                                     width={stepWidth}
                                     height={80}
-                                    rx={8}
-                                    fill="#0a0a0a"
-                                    stroke="#404040"
+                                    rx={12}
+                                    fill="url(#pipeline-box)"
+                                    stroke="rgba(129, 140, 248, 0.38)"
                                 />
                                 <text
                                     x={x + stepWidth / 2}
@@ -75,7 +79,7 @@ export default function PipelineDiagram() {
                                     x={x + stepWidth / 2}
                                     y={82}
                                     textAnchor="middle"
-                                    fill="#a3a3a3"
+                                    fill="#a5b4fc"
                                     fontSize="11"
                                 >
                                     {step.detail}
@@ -87,7 +91,7 @@ export default function PipelineDiagram() {
                                         y1={66}
                                         x2={x + stepWidth + gap - 4}
                                         y2={66}
-                                        stroke="#525252"
+                                        stroke="#6366f1"
                                         strokeWidth="1.5"
                                         markerEnd="url(#pipeline-arrow)"
                                     />
@@ -97,7 +101,7 @@ export default function PipelineDiagram() {
                     })}
                 </svg>
             </div>
-            <figcaption className="mt-2 text-xs text-neutral-500">
+            <figcaption className="mt-2.5 text-xs text-slate-400">
                 The analysis pipeline, as implemented: uploads are queued and
                 processed by a separate worker, then served from Neo4j.
             </figcaption>

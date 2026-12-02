@@ -61,11 +61,11 @@ export default function SearchPanel({
                     value={query}
                     placeholder={`Search ${SEARCHABLE_TYPES.length} node types…`}
                     aria-label="Search graph nodes"
-                    className="min-w-0 flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1 text-white placeholder:text-neutral-600 focus:border-neutral-500 focus:outline-none"
+                    className="input-liquid min-w-0 flex-1 rounded-xl px-3 py-1.5 text-xs placeholder:text-slate-500"
                     onChange={(event) => setQuery(event.target.value)}
                 />
                 <button
-                    className="rounded border border-neutral-800 px-2 py-1 text-neutral-400 hover:border-white hover:text-white disabled:opacity-40"
+                    className="btn-liquid rounded-xl px-2.5 py-1.5 text-xs"
                     aria-label="Clear search"
                     disabled={query === ""}
                     onClick={() => setQuery("")}

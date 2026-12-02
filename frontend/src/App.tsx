@@ -38,6 +38,7 @@ export default function App() {
     const [filters, setFilters] = useState<FilterState>(defaultFilters);
     const [showIcons, setShowIcons] = useState(false);
     const [activeJobId, setActiveJobId] = useState("");
+    const [sidebarOpen, setSidebarOpen] = useState(false);
     const graphViewRef = useRef<GraphViewHandle | null>(null);
 
     const { user, signOut } = useAuth();
@@ -180,50 +181,114 @@ export default function App() {
     );
 
     return (
-        <div className="flex h-full flex-col bg-black text-white">
-            <header className="flex items-center justify-between gap-4 border-b border-neutral-800 bg-black px-4 py-3">
-                <div>
-                    <h1 className="text-lg font-semibold text-white">CodeAtlas</h1>
-                    
+        <div className="flex h-full flex-col text-slate-100">
+            <header className="glass-nav z-30 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
+                <div className="flex items-center gap-2.5">
+                    <button
+                        type="button"
+                        aria-label="Toggle workspace sidebar"
+                        aria-expanded={sidebarOpen}
+                        onClick={() => setSidebarOpen((open) => !open)}
+                        className="btn-liquid rounded-lg p-1.5 lg:hidden"
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            className="h-4 w-4 stroke-current"
+                            fill="none"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                        >
+                            <path d="M4 7h16M4 12h16M4 17h16" />
+                        </svg>
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-indigo-400/30 bg-indigo-500/20 text-xs font-bold text-indigo-300 shadow-[0_0_14px_rgba(99,102,241,0.35)]">
+                            CA
+                        </span>
+                        <h1 className="bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-base font-semibold text-transparent sm:text-lg">
+                            CodeAtlas
+                        </h1>
+                    </div>
+
+                    {repository && (
+                        <span className="hidden rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200 md:inline-block">
+                            {repository}
+                        </span>
+                    )}
                 </div>
 
-                <nav className="flex overflow-hidden rounded border border-neutral-800">
-                    {VIEWS.map((entry) => (
-                        <button
-                            key={entry.id}
-                            className={
-                                "px-3 py-1 text-xs font-medium " +
-                                (view === entry.id
-                                    ? "bg-white text-black"
-                                    : "text-neutral-400 hover:text-white")
-                            }
-                            onClick={() => setView(entry.id)}
-                        >
-                            {entry.label}
-                        </button>
-                    ))}
+                <nav
+                    aria-label="Workspace views"
+                    className="order-3 flex w-full items-center justify-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1 md:order-none md:w-auto"
+                >
+                    {VIEWS.map((entry) => {
+                        const active = view === entry.id;
+                        return (
+                            <button
+                                key={entry.id}
+                                className={
+                                    "flex-1 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 md:flex-initial " +
+                                    (active
+                                        ? "bg-indigo-500/30 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] ring-1 ring-indigo-400/45"
+                                        : "text-slate-400 hover:bg-white/[0.05] hover:text-white")
+                                }
+                                onClick={() => setView(entry.id)}
+                            >
+                                {entry.label}
+                            </button>
+                        );
+                    })}
                 </nav>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
+                    <div className="hidden xl:block">
+                        <Legend />
+                    </div>
+
                     {user?.email && (
-                        <span className="hidden max-w-[16rem] truncate text-xs text-neutral-500 sm:inline">
+                        <span className="hidden max-w-[14rem] truncate rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-slate-300 sm:inline">
                             {user.email}
                         </span>
                     )}
 
                     <button
-                        className="rounded border border-neutral-800 px-2 py-1 text-xs text-neutral-300 hover:border-white hover:text-white"
+                        className="btn-liquid rounded-full px-3.5 py-1.5 text-xs font-medium"
                         onClick={() => void signOut()}
                     >
                         Sign out
                     </button>
-
-                    <Legend />
                 </div>
             </header>
 
-            <div className="flex min-h-0 flex-1">
-                <aside className="flex w-72 flex-col gap-4 overflow-y-auto border-r border-neutral-800 bg-black p-4">
+            <div className="relative flex min-h-0 flex-1">
+                {sidebarOpen && (
+                    <div
+                        className="animate-fade-in fixed inset-0 z-30 bg-black/65 backdrop-blur-sm lg:hidden"
+                        onClick={() => setSidebarOpen(false)}
+                    />
+                )}
+
+                <aside
+                    className={
+                        "glass-panel fixed inset-y-0 left-0 z-40 flex w-72 flex-col gap-4 overflow-y-auto border-r border-indigo-400/15 p-4 transition-transform duration-300 ease-out lg:static lg:z-auto lg:w-76 lg:translate-x-0 " +
+                        (sidebarOpen ? "translate-x-0" : "-translate-x-full")
+                    }
+                >
+                    <div className="flex items-center justify-between lg:hidden">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                            Workspace
+                        </span>
+                        <button
+                            type="button"
+                            aria-label="Close sidebar"
+                            onClick={() => setSidebarOpen(false)}
+                            className="btn-liquid rounded-lg px-2 py-1 text-xs"
+                        >
+                            &times;
+                        </button>
+                    </div>
+
                     <UploadPanel
                         busy={busy}
                         onAnalyze={handleAnalyze}
@@ -237,10 +302,10 @@ export default function App() {
                     )}
 
                     {graph && view === "graph" && (
-                        <>
-                            <div className="flex items-center gap-2">
+                        <div className="animate-fade-slide-up flex flex-col gap-4 border-t border-white/10 pt-4">
+                            <div className="grid grid-cols-2 gap-2">
                                 <button
-                                    className="rounded border border-neutral-800 px-2 py-1 text-xs text-neutral-300 hover:border-white hover:text-white"
+                                    className="btn-liquid rounded-xl px-2.5 py-1.5 text-xs font-medium"
                                     onClick={() =>
                                         graphViewRef.current?.fitToView()
                                     }
@@ -252,10 +317,10 @@ export default function App() {
                                     aria-pressed={showIcons}
                                     title="Experimental overlay: heuristic architectural icons"
                                     className={
-                                        "rounded border px-2 py-1 text-xs " +
+                                        "rounded-xl px-2.5 py-1.5 text-xs font-medium " +
                                         (showIcons
-                                            ? "border-white text-white"
-                                            : "border-neutral-800 text-neutral-300 hover:border-white hover:text-white")
+                                            ? "btn-liquid-primary"
+                                            : "btn-liquid")
                                     }
                                     onClick={() => setShowIcons((value) => !value)}
                                 >
@@ -266,7 +331,7 @@ export default function App() {
                             {showIcons && (
                                 <p
                                     role="note"
-                                    className="rounded border border-red-900/60 bg-red-950/40 px-2 py-1 text-[10px] leading-snug text-red-400"
+                                    className="rounded-xl border border-red-500/30 bg-red-950/35 px-2.5 py-2 text-[10px] leading-snug text-red-300"
                                 >
                                     Experimental: icons are heuristic guesses
                                     from names and paths — they may be wrong,
@@ -281,21 +346,31 @@ export default function App() {
                                 onChange={setFilters}
                                 selectedId={selected?.id ?? null}
                             />
-                        </>
+                        </div>
                     )}
 
-                    {repository && (
-                        <p className="text-xs text-neutral-500">
-                            Repository: {repository}
-                        </p>
+                    {(repository || status) && (
+                        <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-3">
+                            {repository && (
+                                <p className="text-xs text-slate-400">
+                                    Repository:{" "}
+                                    <span className="font-medium text-slate-200">
+                                        {repository}
+                                    </span>
+                                </p>
+                            )}
+                            {status && (
+                                <p className="text-xs text-indigo-200/80">
+                                    {status}
+                                </p>
+                            )}
+                        </div>
                     )}
-
-                    <p className="text-xs text-neutral-400">{status}</p>
                 </aside>
 
-                <main className="relative flex min-h-0 flex-1 flex-col bg-black">
+                <main className="relative flex min-h-0 flex-1 flex-col">
                     {graph && view === "graph" && (
-                        <div className="w-full border-b border-neutral-800 bg-black p-2">
+                        <div className="w-full border-b border-indigo-400/15 bg-obsidian-950/60 p-2.5 backdrop-blur-md">
                             <SearchPanel
                                 graph={graph}
                                 filters={filters}
@@ -307,8 +382,18 @@ export default function App() {
 
                     <div className="relative min-h-0 flex-1">
                         {!graph ? (
-                            <div className="flex h-full items-center justify-center text-sm text-neutral-500">
-                                Upload a repository ZIP to build its knowledge graph.
+                            <div className="flex h-full items-center justify-center p-6">
+                                <div className="glass-card animate-fade-slide-up max-w-md rounded-2xl p-8 text-center">
+                                    <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-400/30 bg-indigo-500/15 text-indigo-300 shadow-[0_0_20px_rgba(99,102,241,0.25)]">
+                                        CA
+                                    </div>
+                                    <p className="text-sm font-medium text-slate-200">
+                                        Upload a repository ZIP to build its knowledge graph.
+                                    </p>
+                                    <p className="mt-1.5 text-xs text-slate-400">
+                                        Use the sidebar to select a JavaScript or TypeScript archive.
+                                    </p>
+                                </div>
                             </div>
                         ) : (
                             <>
@@ -334,7 +419,7 @@ export default function App() {
                                             showIcons={showIcons}
                                         />
                                     ) : (
-                                        <div className="flex h-full items-center justify-center text-sm text-neutral-500">
+                                        <div className="flex h-full items-center justify-center text-sm text-slate-400">
                                             No nodes match the current filters.
                                         </div>
                                     )}
@@ -347,7 +432,7 @@ export default function App() {
                                             repositoryName={repository}
                                         />
                                     ) : (
-                                        <div className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">
+                                        <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-400">
                                             Analyze a repository first — the
                                             report is generated per stored
                                             repository.
@@ -358,7 +443,7 @@ export default function App() {
                                     (repository !== "" ? (
                                         <CoremationView repository={repositoryKey} />
                                     ) : (
-                                        <div className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">
+                                        <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-400">
                                             Analyze a repository first — workflows
                                             are reconstructed per stored repository.
                                         </div>
@@ -369,7 +454,26 @@ export default function App() {
                 </main>
 
                 {graph && view === "graph" && (
-                    <aside className="w-80 overflow-y-auto border-l border-neutral-800 bg-black p-4">
+                    <aside
+                        className={
+                            "glass-panel w-80 overflow-y-auto border-l border-indigo-400/15 p-4 " +
+                            (selected
+                                ? "fixed inset-y-0 right-0 z-30 animate-fade-in xl:static xl:z-auto"
+                                : "hidden xl:block")
+                        }
+                    >
+                        {selected && (
+                            <div className="mb-2 flex justify-end xl:hidden">
+                                <button
+                                    type="button"
+                                    aria-label="Close details"
+                                    onClick={() => setSelected(null)}
+                                    className="btn-liquid rounded-lg px-2 py-1 text-xs"
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        )}
                         <DetailsPanel
                             graph={visibleGraph}
                             node={selected}

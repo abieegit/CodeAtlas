@@ -12,33 +12,261 @@ body,
 body {
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
         Roboto, sans-serif;
-    background: #000000;
-    color: #ffffff;
+    background-color: #030407;
+    background-image:
+        radial-gradient(ellipse 80% 50% at 50% -15%, rgba(79, 70, 229, 0.22), transparent 65%),
+        radial-gradient(ellipse 55% 45% at 88% 12%, rgba(99, 102, 241, 0.12), transparent 60%),
+        radial-gradient(ellipse 50% 45% at 10% 85%, rgba(67, 56, 202, 0.10), transparent 60%);
+    background-attachment: fixed;
+    color: #f8fafc;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-    background: #000000;
+    background: rgba(3, 4, 7, 0.6);
 }
 
 ::-webkit-scrollbar-thumb {
-    background: #262626;
-    border-radius: 4px;
+    background: rgba(99, 102, 241, 0.25);
+    border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: #404040;
+    background: rgba(129, 140, 248, 0.45);
 }
 
-/* Build 9.1.2 — public site: visible keyboard focus on links and buttons. */
+/* Visible keyboard focus on links, buttons, and inputs. */
 a:focus-visible,
-button:focus-visible {
-    outline: 2px solid #ffffff;
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid #818cf8;
     outline-offset: 2px;
+}
+
+/* ============================================================
+   Liquid Glass Design System (Obsidian Black + Indigo)
+   ============================================================ */
+@layer components {
+    .glass-panel {
+        background: linear-gradient(
+            145deg,
+            rgba(15, 18, 32, 0.72) 0%,
+            rgba(7, 9, 17, 0.84) 100%
+        );
+        backdrop-filter: blur(20px) saturate(150%);
+        -webkit-backdrop-filter: blur(20px) saturate(150%);
+        border: 1px solid rgba(129, 140, 248, 0.16);
+        box-shadow:
+            0 12px 36px rgba(0, 0, 0, 0.5),
+            inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-nav {
+        background: linear-gradient(
+            180deg,
+            rgba(10, 13, 24, 0.78) 0%,
+            rgba(5, 7, 13, 0.72) 100%
+        );
+        backdrop-filter: blur(22px) saturate(160%);
+        -webkit-backdrop-filter: blur(22px) saturate(160%);
+        border-bottom: 1px solid rgba(129, 140, 248, 0.16);
+        box-shadow:
+            0 8px 30px rgba(0, 0, 0, 0.45),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .glass-card {
+        background: linear-gradient(
+            160deg,
+            rgba(255, 255, 255, 0.045) 0%,
+            rgba(79, 70, 229, 0.05) 55%,
+            rgba(7, 9, 17, 0.78) 100%
+        );
+        backdrop-filter: blur(16px) saturate(140%);
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow:
+            0 10px 30px rgba(0, 0, 0, 0.4),
+            inset 0 1px 0 rgba(255, 255, 255, 0.09);
+        transition:
+            transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+            border-color 220ms ease,
+            box-shadow 220ms ease,
+            background 220ms ease;
+    }
+
+    .glass-card:hover {
+        border-color: rgba(129, 140, 248, 0.35);
+        box-shadow:
+            0 16px 40px -8px rgba(79, 70, 229, 0.22),
+            0 8px 24px rgba(0, 0, 0, 0.5),
+            inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    /* Liquid Transparent Button (Secondary / Ghost Glass) */
+    .btn-liquid {
+        position: relative;
+        overflow: hidden;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        background: linear-gradient(
+            135deg,
+            rgba(255, 255, 255, 0.09) 0%,
+            rgba(99, 102, 241, 0.08) 100%
+        );
+        backdrop-filter: blur(14px) saturate(150%);
+        -webkit-backdrop-filter: blur(14px) saturate(150%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #f1f5f9;
+        box-shadow:
+            0 4px 16px rgba(0, 0, 0, 0.32),
+            inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        transition:
+            transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+            background 200ms ease,
+            border-color 200ms ease,
+            box-shadow 200ms ease,
+            color 150ms ease;
+    }
+
+    .btn-liquid::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+            115deg,
+            transparent 20%,
+            rgba(255, 255, 255, 0.18) 50%,
+            transparent 80%
+        );
+        transform: translateX(-130%);
+        transition: transform 550ms cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
+    }
+
+    .btn-liquid:hover:not(:disabled)::before {
+        transform: translateX(130%);
+    }
+
+    .btn-liquid:hover:not(:disabled) {
+        background: linear-gradient(
+            135deg,
+            rgba(255, 255, 255, 0.15) 0%,
+            rgba(99, 102, 241, 0.2) 100%
+        );
+        border-color: rgba(165, 180, 252, 0.45);
+        color: #ffffff;
+        transform: translateY(-1px);
+        box-shadow:
+            0 8px 24px -4px rgba(79, 70, 229, 0.28),
+            inset 0 1px 0 rgba(255, 255, 255, 0.26);
+    }
+
+    .btn-liquid:active:not(:disabled) {
+        transform: translateY(0) scale(0.97);
+    }
+
+    .btn-liquid:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    /* Liquid Transparent Primary Button (Indigo Gradient Glass) */
+    .btn-liquid-primary {
+        position: relative;
+        overflow: hidden;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        background: linear-gradient(
+            135deg,
+            rgba(99, 102, 241, 0.78) 0%,
+            rgba(79, 70, 229, 0.88) 55%,
+            rgba(67, 56, 202, 0.92) 100%
+        );
+        backdrop-filter: blur(14px) saturate(160%);
+        -webkit-backdrop-filter: blur(14px) saturate(160%);
+        border: 1px solid rgba(165, 180, 252, 0.45);
+        color: #ffffff;
+        box-shadow:
+            0 6px 24px -2px rgba(79, 70, 229, 0.45),
+            inset 0 1px 0 rgba(255, 255, 255, 0.32);
+        transition:
+            transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+            background 200ms ease,
+            border-color 200ms ease,
+            box-shadow 200ms ease;
+    }
+
+    .btn-liquid-primary::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+            115deg,
+            transparent 20%,
+            rgba(255, 255, 255, 0.28) 50%,
+            transparent 80%
+        );
+        transform: translateX(-130%);
+        transition: transform 550ms cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
+    }
+
+    .btn-liquid-primary:hover:not(:disabled)::before {
+        transform: translateX(130%);
+    }
+
+    .btn-liquid-primary:hover:not(:disabled) {
+        background: linear-gradient(
+            135deg,
+            rgba(129, 140, 248, 0.88) 0%,
+            rgba(99, 102, 241, 0.94) 55%,
+            rgba(79, 70, 229, 0.98) 100%
+        );
+        border-color: rgba(199, 210, 254, 0.65);
+        transform: translateY(-1px);
+        box-shadow:
+            0 10px 30px -2px rgba(99, 102, 241, 0.6),
+            inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    }
+
+    .btn-liquid-primary:active:not(:disabled) {
+        transform: translateY(0) scale(0.97);
+    }
+
+    .btn-liquid-primary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    /* Liquid Glass Input */
+    .input-liquid {
+        background: rgba(6, 8, 15, 0.65);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid rgba(129, 140, 248, 0.2);
+        color: #f8fafc;
+        transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+    }
+
+    .input-liquid:focus {
+        border-color: rgba(129, 140, 248, 0.65);
+        background: rgba(10, 13, 24, 0.85);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+        outline: none;
+    }
 }
 
 /* Build 9.1.2 — inline code inside the public documentation pages. */

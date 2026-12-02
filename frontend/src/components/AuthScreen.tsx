@@ -10,8 +10,7 @@ interface Props {
 }
 
 const inputClass =
-    "rounded border border-neutral-800 bg-black px-3 py-2 text-sm text-white " +
-    "outline-none placeholder:text-neutral-600 focus:border-white disabled:opacity-50";
+    "input-liquid rounded-xl px-3.5 py-2.5 text-sm placeholder:text-slate-500 disabled:opacity-50";
 
 /**
  * Login / signup / password-reset screen (Build 06), styled to match the
@@ -115,23 +114,24 @@ export default function AuthScreen({ recovery = false }: Props) {
             : "Reset your password";
 
     return (
-        <div className="flex min-h-full items-center justify-center bg-black px-4 py-10">
-            <div className="w-full max-w-sm rounded-lg border border-neutral-800 bg-black p-6">
+        <div className="flex min-h-full items-center justify-center px-4 py-10">
+            <div className="glass-panel animate-scale-in w-full max-w-sm rounded-2xl p-7">
 
-                <h1 className="text-lg font-semibold text-white">CodeAtlas</h1>
-                <p className="mt-1 text-xs text-neutral-500">
-                    Turn a JavaScript or TypeScript repository into an
-                    interactive knowledge graph.
-                </p>
+                <div className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-indigo-400/30 bg-indigo-500/20 text-xs font-bold text-indigo-300 shadow-[0_0_14px_rgba(99,102,241,0.35)]">
+                        CA
+                    </span>
+                    <h1 className="text-lg font-semibold text-white">CodeAtlas</h1>
+                </div>
 
-                <h2 className="mt-6 text-sm font-medium text-white">
+                <h2 className="mt-6 text-sm font-medium text-slate-200">
                     {heading}
                 </h2>
 
-                <form className="mt-4 flex flex-col gap-3" onSubmit={submit}>
+                <form className="mt-4 flex flex-col gap-3.5" onSubmit={submit}>
 
                     {mode === "signup" && (
-                        <label className="flex flex-col gap-1 text-xs text-neutral-400">
+                        <label className="flex flex-col gap-1.5 text-xs text-slate-300">
                             Full name
                             <input
                                 className={inputClass}
@@ -144,7 +144,7 @@ export default function AuthScreen({ recovery = false }: Props) {
                     )}
 
                     {!isUpdate && (
-                        <label className="flex flex-col gap-1 text-xs text-neutral-400">
+                        <label className="flex flex-col gap-1.5 text-xs text-slate-300">
                             Email
                             <input
                                 type="email"
@@ -158,7 +158,7 @@ export default function AuthScreen({ recovery = false }: Props) {
                     )}
 
                     {mode !== "reset" && (
-                        <label className="flex flex-col gap-1 text-xs text-neutral-400">
+                        <label className="flex flex-col gap-1.5 text-xs text-slate-300">
                             Password
                             <input
                                 type="password"
@@ -178,7 +178,7 @@ export default function AuthScreen({ recovery = false }: Props) {
                     {error !== "" && (
                         <p
                             role="alert"
-                            className="rounded border border-red-900/60 bg-red-950/40 px-3 py-2 text-xs leading-snug text-red-400"
+                            className="rounded-xl border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs leading-snug text-red-300"
                         >
                             {error}
                         </p>
@@ -187,7 +187,7 @@ export default function AuthScreen({ recovery = false }: Props) {
                     {notice !== "" && (
                         <p
                             role="status"
-                            className="rounded border border-neutral-800 px-3 py-2 text-xs leading-snug text-neutral-300"
+                            className="rounded-xl border border-indigo-400/25 bg-indigo-950/30 px-3 py-2 text-xs leading-snug text-indigo-200"
                         >
                             {notice}
                         </p>
@@ -196,7 +196,7 @@ export default function AuthScreen({ recovery = false }: Props) {
                     <button
                         type="submit"
                         disabled={busy}
-                        className="mt-1 rounded bg-white px-3 py-2 text-sm font-medium text-black disabled:opacity-40"
+                        className="btn-liquid-primary mt-1 w-full rounded-xl px-4 py-2.5 text-sm font-medium"
                     >
                         {busy
                             ? "Please wait…"
@@ -211,12 +211,12 @@ export default function AuthScreen({ recovery = false }: Props) {
                 </form>
 
                 {!isUpdate && (
-                    <div className="mt-4 flex flex-wrap justify-between gap-2 text-xs text-neutral-500">
+                    <div className="mt-5 flex flex-wrap justify-between gap-2 text-xs text-slate-400">
                         {mode === "login" ? (
                             <>
                                 <button
                                     type="button"
-                                    className="hover:text-white"
+                                    className="transition-colors hover:text-indigo-300"
                                     onClick={() => switchMode("signup")}
                                     disabled={busy}
                                 >
@@ -224,7 +224,7 @@ export default function AuthScreen({ recovery = false }: Props) {
                                 </button>
                                 <button
                                     type="button"
-                                    className="hover:text-white"
+                                    className="transition-colors hover:text-indigo-300"
                                     onClick={() => switchMode("reset")}
                                     disabled={busy}
                                 >
@@ -234,7 +234,7 @@ export default function AuthScreen({ recovery = false }: Props) {
                         ) : (
                             <button
                                 type="button"
-                                className="hover:text-white"
+                                className="transition-colors hover:text-indigo-300"
                                 onClick={() => switchMode("login")}
                                 disabled={busy}
                             >

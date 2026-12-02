@@ -11,26 +11,28 @@ import { PLANS } from "../plans";
 export default function PricingPage() {
 
     return (
-        <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-16">
+        <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-14 sm:px-6 sm:py-16">
 
-            <header className="flex flex-col gap-4">
-                <h1 className="text-3xl font-semibold sm:text-4xl">Pricing</h1>
-                <p className="max-w-2xl text-base leading-relaxed text-neutral-400">
+            <header className="animate-fade-slide-up flex flex-col gap-4">
+                <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-3xl font-semibold text-transparent sm:text-4xl">
+                    Pricing
+                </h1>
+                <p className="max-w-2xl text-base leading-relaxed text-slate-300">
                     Start free. Paid plans are listed with their limits, but
                     payment is not enabled yet — selecting a paid plan records
                     it as pending and does not activate a subscription.
                 </p>
             </header>
 
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-5 lg:grid-cols-3">
                 {PLANS.map((plan) => (
                     <article
                         key={plan.id}
                         className={
-                            "flex flex-col rounded-lg border p-6 " +
+                            "glass-card flex flex-col rounded-2xl p-6 " +
                             (plan.id === "free"
-                                ? "border-white bg-neutral-950"
-                                : "border-neutral-800 bg-neutral-950")
+                                ? "border-indigo-400/45 shadow-glass-indigo"
+                                : "")
                         }
                     >
                         <div className="flex items-baseline justify-between">
@@ -38,7 +40,7 @@ export default function PricingPage() {
                                 {plan.name}
                             </h2>
                             {plan.id === "free" && (
-                                <span className="text-[11px] uppercase tracking-wide text-neutral-400">
+                                <span className="rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-indigo-200">
                                     Default
                                 </span>
                             )}
@@ -48,19 +50,19 @@ export default function PricingPage() {
                             <span className="text-3xl font-semibold text-white">
                                 {plan.price}
                             </span>
-                            <span className="text-sm text-neutral-500">
+                            <span className="text-sm text-slate-400">
                                 {plan.cadence}
                             </span>
                         </p>
 
-                        <p className="mt-2 text-sm text-neutral-400">
+                        <p className="mt-2 text-sm text-slate-300">
                             {plan.tagline}
                         </p>
 
-                        <ul className="mt-6 flex flex-1 flex-col gap-2 text-sm text-neutral-300">
+                        <ul className="mt-6 flex flex-1 flex-col gap-2 text-sm text-slate-200">
                             {plan.includes.map((item) => (
                                 <li key={item} className="flex gap-2">
-                                    <span aria-hidden="true" className="text-neutral-600">
+                                    <span aria-hidden="true" className="text-indigo-400">
                                         —
                                     </span>
                                     <span>{item}</span>
@@ -69,7 +71,7 @@ export default function PricingPage() {
                         </ul>
 
                         {plan.caveats.length > 0 && (
-                            <ul className="mt-4 flex flex-col gap-1 border-t border-neutral-800 pt-3 text-xs text-neutral-500">
+                            <ul className="mt-4 flex flex-col gap-1 border-t border-white/10 pt-3 text-xs text-slate-400">
                                 {plan.caveats.map((caveat) => (
                                     <li key={caveat}>{caveat}</li>
                                 ))}
@@ -79,10 +81,10 @@ export default function PricingPage() {
                         <Link
                             to="/choose-plan"
                             className={
-                                "mt-6 rounded px-4 py-2 text-center text-sm font-medium " +
+                                "mt-6 rounded-xl px-4 py-2.5 text-center text-sm font-medium " +
                                 (plan.id === "free"
-                                    ? "bg-white text-black"
-                                    : "border border-neutral-800 text-neutral-300 hover:border-white hover:text-white")
+                                    ? "btn-liquid-primary"
+                                    : "btn-liquid")
                             }
                         >
                             {plan.requiresPayment
@@ -93,7 +95,7 @@ export default function PricingPage() {
                 ))}
             </div>
 
-            <p className="text-xs leading-relaxed text-neutral-500">
+            <p className="text-xs leading-relaxed text-slate-400">
                 Limits are enforced by the application, not just displayed here.
                 Provider rate limits for any AI key still apply, and no plan
                 offers unlimited AI usage.

@@ -43,13 +43,13 @@ export default function PlanSelectionPage() {
     }
 
     return (
-        <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-12">
+        <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-12 sm:px-6">
 
-            <header className="flex flex-col gap-3">
-                <h1 className="text-2xl font-semibold sm:text-3xl">
+            <header className="animate-fade-slide-up flex flex-col gap-3">
+                <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-2xl font-semibold text-transparent sm:text-3xl">
                     Choose your plan
                 </h1>
-                <p className="max-w-2xl text-sm leading-relaxed text-neutral-400">
+                <p className="max-w-2xl text-sm leading-relaxed text-slate-300">
                     {user?.email ? `Signed in as ${user.email}. ` : ""}
                     Your account is on the Free plan. Paid plans are recorded as
                     pending until payment is available.
@@ -59,7 +59,7 @@ export default function PlanSelectionPage() {
             {pending && (
                 <div
                     role="status"
-                    className="rounded border border-amber-900/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-400"
+                    className="rounded-xl border border-amber-500/35 bg-amber-950/35 px-4 py-3 text-sm text-amber-300 backdrop-blur-md"
                 >
                     <strong className="font-medium">
                         {pending.planId === "starter" ? "Starter" : "Pro"} selected — pending payment.
@@ -70,7 +70,7 @@ export default function PlanSelectionPage() {
                 </div>
             )}
 
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-5 lg:grid-cols-3">
                 {PLANS.map((plan) => {
 
                     const isPending = pending?.planId === plan.id;
@@ -79,12 +79,12 @@ export default function PlanSelectionPage() {
                         <article
                             key={plan.id}
                             className={
-                                "flex flex-col rounded-lg border p-6 " +
+                                "glass-card flex flex-col rounded-2xl p-6 " +
                                 (plan.id === "free"
-                                    ? "border-white bg-neutral-950"
+                                    ? "border-indigo-400/45 shadow-glass-indigo"
                                     : isPending
-                                      ? "border-amber-900/60 bg-neutral-950"
-                                      : "border-neutral-800 bg-neutral-950")
+                                      ? "border-amber-500/45"
+                                      : "")
                             }
                         >
                             <div className="flex items-baseline justify-between">
@@ -92,11 +92,11 @@ export default function PlanSelectionPage() {
                                     {plan.name}
                                 </h2>
                                 {plan.id === "free" ? (
-                                    <span className="rounded border border-neutral-700 px-2 py-0.5 text-[11px] uppercase tracking-wide text-neutral-300">
+                                    <span className="rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-indigo-200">
                                         Current
                                     </span>
                                 ) : isPending ? (
-                                    <span className="rounded border border-amber-900/60 px-2 py-0.5 text-[11px] uppercase tracking-wide text-amber-400">
+                                    <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] uppercase tracking-wide text-amber-300">
                                         Pending
                                     </span>
                                 ) : null}
@@ -106,15 +106,15 @@ export default function PlanSelectionPage() {
                                 <span className="text-2xl font-semibold text-white">
                                     {plan.price}
                                 </span>
-                                <span className="text-sm text-neutral-500">
+                                <span className="text-sm text-slate-400">
                                     {plan.cadence}
                                 </span>
                             </p>
 
-                            <ul className="mt-4 flex flex-1 flex-col gap-2 text-sm text-neutral-300">
+                            <ul className="mt-4 flex flex-1 flex-col gap-2 text-sm text-slate-200">
                                 {plan.includes.map((item) => (
                                     <li key={item} className="flex gap-2">
-                                        <span aria-hidden="true" className="text-neutral-600">
+                                        <span aria-hidden="true" className="text-indigo-400">
                                             —
                                         </span>
                                         <span>{item}</span>
@@ -127,10 +127,10 @@ export default function PlanSelectionPage() {
                                     type="button"
                                     onClick={() => choose(plan.id)}
                                     className={
-                                        "mt-6 rounded border px-4 py-2 text-sm font-medium " +
+                                        "mt-6 rounded-xl px-4 py-2.5 text-sm font-medium " +
                                         (isPending
-                                            ? "border-amber-900/60 text-amber-400"
-                                            : "border-neutral-800 text-neutral-300 hover:border-white hover:text-white")
+                                            ? "btn-liquid border-amber-500/40 text-amber-300"
+                                            : "btn-liquid")
                                     }
                                 >
                                     {isPending
@@ -141,7 +141,7 @@ export default function PlanSelectionPage() {
                                 <button
                                     type="button"
                                     onClick={() => choose("free")}
-                                    className="mt-6 rounded bg-white px-4 py-2 text-sm font-medium text-black"
+                                    className="btn-liquid-primary mt-6 rounded-xl px-4 py-2.5 text-sm font-medium"
                                 >
                                     Continue with Free
                                 </button>
@@ -154,7 +154,7 @@ export default function PlanSelectionPage() {
             <div className="flex flex-wrap items-center gap-3">
                 <Link
                     to="/app"
-                    className="rounded border border-neutral-800 px-4 py-2 text-sm text-neutral-300 hover:border-white hover:text-white"
+                    className="btn-liquid rounded-full px-5 py-2 text-sm font-medium"
                 >
                     Skip for now
                 </Link>

@@ -89,13 +89,13 @@ const FEATURES: Feature[] = [
 export default function FeaturesPage() {
 
     return (
-        <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-16">
+        <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-14 sm:px-6 sm:py-16">
 
-            <header className="flex flex-col gap-4">
-                <h1 className="text-3xl font-semibold sm:text-4xl">
+            <header className="animate-fade-slide-up flex flex-col gap-4">
+                <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-3xl font-semibold text-transparent sm:text-4xl">
                     Everything CodeAtlas does today
                 </h1>
-                <p className="max-w-2xl text-base leading-relaxed text-neutral-400">
+                <p className="max-w-2xl text-base leading-relaxed text-slate-300">
                     Each item below is marked with whether it is implemented in
                     the current build or planned. Nothing is listed as available
                     before it works.
@@ -108,7 +108,7 @@ export default function FeaturesPage() {
                 {FEATURES.map((feature) => (
                     <article
                         key={feature.title}
-                        className="rounded-lg border border-neutral-800 bg-neutral-950 p-6"
+                        className="glass-card rounded-2xl p-6"
                     >
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <h2 className="text-lg font-semibold text-white">
@@ -116,24 +116,24 @@ export default function FeaturesPage() {
                             </h2>
                             <span
                                 className={
-                                    "rounded border px-2 py-1 text-[11px] uppercase tracking-wide " +
+                                    "rounded-full border px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide " +
                                     (feature.status === "Implemented"
-                                        ? "border-neutral-700 text-neutral-300"
-                                        : "border-neutral-800 text-neutral-500")
+                                        ? "border-indigo-400/35 bg-indigo-500/15 text-indigo-200"
+                                        : "border-white/10 bg-white/[0.04] text-slate-400")
                                 }
                             >
                                 {feature.status}
                             </span>
                         </div>
 
-                        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-neutral-400">
+                        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">
                             {feature.summary}
                         </p>
 
-                        <ul className="mt-4 grid gap-2 text-sm text-neutral-300 sm:grid-cols-2">
+                        <ul className="mt-4 grid gap-2 text-sm text-slate-200 sm:grid-cols-2">
                             {feature.points.map((point) => (
                                 <li key={point} className="flex gap-2">
-                                    <span aria-hidden="true" className="text-neutral-600">
+                                    <span aria-hidden="true" className="text-indigo-400">
                                         —
                                     </span>
                                     <span>{point}</span>
@@ -147,13 +147,13 @@ export default function FeaturesPage() {
             <div className="flex flex-wrap gap-3">
                 <Link
                     to="/app"
-                    className="rounded bg-white px-5 py-3 text-sm font-medium text-black"
+                    className="btn-liquid-primary rounded-full px-6 py-3 text-sm font-medium"
                 >
                     Get started
                 </Link>
                 <Link
                     to="/pricing"
-                    className="rounded border border-neutral-800 px-5 py-3 text-sm text-neutral-300 hover:border-white hover:text-white"
+                    className="btn-liquid rounded-full px-6 py-3 text-sm font-medium"
                 >
                     View pricing
                 </Link>

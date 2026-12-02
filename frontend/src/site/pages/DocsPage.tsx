@@ -15,11 +15,13 @@ const ENDPOINTS = [
 export default function DocsPage() {
 
     return (
-        <div className="mx-auto flex max-w-3xl flex-col gap-12 px-4 py-16">
+        <div className="mx-auto flex max-w-3xl flex-col gap-10 px-4 py-14 sm:px-6 sm:py-16">
 
-            <header className="flex flex-col gap-4">
-                <h1 className="text-3xl font-semibold sm:text-4xl">Documentation</h1>
-                <p className="text-base leading-relaxed text-neutral-400">
+            <header className="animate-fade-slide-up flex flex-col gap-4">
+                <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-3xl font-semibold text-transparent sm:text-4xl">
+                    Documentation
+                </h1>
+                <p className="text-base leading-relaxed text-slate-300">
                     How to use CodeAtlas, and how the analysis actually works.
                 </p>
             </header>
@@ -88,9 +90,9 @@ export default function DocsPage() {
 
             <section className="flex flex-col gap-3">
                 <h2 className="text-lg font-semibold text-white">API reference</h2>
-                <div className="overflow-x-auto rounded-lg border border-neutral-800">
+                <div className="glass-panel overflow-x-auto rounded-2xl">
                     <table className="w-full text-left text-sm">
-                        <thead className="border-b border-neutral-800 text-xs uppercase tracking-wide text-neutral-500">
+                        <thead className="border-b border-indigo-400/15 text-xs uppercase tracking-wide text-indigo-300/80">
                             <tr>
                                 <th className="px-4 py-3">Method</th>
                                 <th className="px-4 py-3">Path</th>
@@ -99,10 +101,10 @@ export default function DocsPage() {
                         </thead>
                         <tbody>
                             {ENDPOINTS.map((endpoint) => (
-                                <tr key={`${endpoint.method} ${endpoint.path}`} className="border-b border-neutral-900 last:border-0">
-                                    <td className="px-4 py-3 text-neutral-500">{endpoint.method}</td>
-                                    <td className="px-4 py-3 font-mono text-xs text-neutral-200">{endpoint.path}</td>
-                                    <td className="px-4 py-3 text-neutral-400">{endpoint.note}</td>
+                                <tr key={`${endpoint.method} ${endpoint.path}`} className="border-b border-white/5 last:border-0 hover:bg-white/[0.02]">
+                                    <td className="px-4 py-3 font-medium text-indigo-300">{endpoint.method}</td>
+                                    <td className="px-4 py-3 font-mono text-xs text-slate-100">{endpoint.path}</td>
+                                    <td className="px-4 py-3 text-slate-300">{endpoint.note}</td>
                                 </tr>
                             ))}
                         </tbody>

@@ -7,7 +7,7 @@ interface Props {
     onCompleted: (repositoryId: string) => void;
 }
 
-const POLL_MS = 2500;
+const POLL_MS = 1000;
 
 const STAGE_LABELS: Record<string, string> = {
     queued: "Queued",
@@ -118,30 +118,30 @@ export default function JobStatusPanel({ jobId, onCompleted }: Props) {
         job?.status === "failed" && job.attemptCount < job.maxAttempts;
 
     return (
-        <div className="flex flex-col gap-2 rounded border border-neutral-800 p-3">
+        <div className="glass-card animate-fade-slide-up flex flex-col gap-2.5 rounded-2xl p-3.5">
             <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-white">
+                <span className="text-xs font-semibold text-white">
                     Analysis
                 </span>
-                <span className="text-[11px] uppercase tracking-wide text-neutral-400">
+                <span className="rounded-full border border-indigo-400/30 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-indigo-200">
                     {job?.status ?? "…"}
                 </span>
             </div>
 
             <div
-                className="h-1.5 w-full overflow-hidden rounded bg-neutral-800"
+                className="h-1.5 w-full overflow-hidden rounded-full bg-white/10"
                 role="progressbar"
                 aria-valuenow={progress}
                 aria-valuemin={0}
                 aria-valuemax={100}
             >
                 <div
-                    className="h-full bg-white transition-all"
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-indigo-300 shadow-[0_0_10px_rgba(99,102,241,0.6)] transition-all duration-300"
                     style={{ width: `${progress}%` }}
                 />
             </div>
 
-            <p className="text-[11px] text-neutral-400" role="status">
+            <p className="text-[11px] text-slate-300" role="status">
                 {job?.status === "failed"
                     ? `Failed: ${job.errorMessage ?? "Analysis failed."}`
                     : `${stage} — ${progress}%`}
@@ -155,7 +155,7 @@ export default function JobStatusPanel({ jobId, onCompleted }: Props) {
 
             {canRetry && (
                 <button
-                    className="rounded border border-neutral-800 px-2 py-1 text-xs text-neutral-300 hover:border-white hover:text-white disabled:opacity-40"
+                    className="btn-liquid rounded-xl px-3 py-1.5 text-xs font-medium"
                     disabled={retrying}
                     onClick={() => void handleRetry()}
                 >
