@@ -35,9 +35,26 @@ function staticString(
     }
 
     if (node.type === "TemplateLiteral") {
-        return node.expressions.length === 0
-            ? { value: node.quasis[0]?.value.cooked ?? "", isStatic: true }
-            : { value: "", isStatic: false };
+        if (node.expressions.length === 0) {
+            return { value: node.quasis[0]?.value.cooked ?? "", isStatic: true };
+        }
+        /*
+         * Parameterize dynamic template URLs like `/orders/${id}` into
+         * `/orders/:param` when the template starts with `/` or `http` so
+         * route-table and API stitching can match them deterministically.
+         */
+        const first = node.quasis[0]?.value.cooked ?? "";
+        if (first.startsWith("/") || /^https?:\/\//i.test(first)) {
+            const combined = node.quasis
+                .map((q, idx) =>
+                    idx < node.expressions.length
+                        ? `${q.value.cooked ?? ""}:param`
+                        : q.value.cooked ?? ""
+                )
+                .join("");
+            return { value: combined, isStatic: false };
+        }
+        return { value: "", isStatic: false };
     }
 
     return { value: "", isStatic: false };

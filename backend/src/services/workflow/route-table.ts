@@ -50,7 +50,15 @@ export function pathShape(path: string): string {
         .split("/")
         .filter(Boolean)
         .map((segment) => {
-            if (segment.startsWith(":") || segment === "*") {
+            if (
+                segment.startsWith(":") ||
+                segment === "*" ||
+                segment.includes("${")
+            ) {
+                return "*";
+            }
+            /* Next.js dynamic segments: [id], [...slug], [[...slug]] */
+            if (/^\[.*\]$/.test(segment)) {
                 return "*";
             }
             if (/^\d+$/.test(segment)) {
@@ -180,7 +188,68 @@ export function buildRouteTable(graph: GraphData): RouteTable {
         }
     }
 
+    /*
+     * Build 8.4 — Next.js App Router (`app/.../page.tsx`) and Pages Router
+     * (`pages/.../*.tsx`) file-based routes. Only added if not already mapped
+     * by an explicit `<Route>` definition.
+     */
+    for (const node of graph.nodes) {
+        if (node.type !== "File") {
+            continue;
+        }
+
+        const nextPath = nextjsRouteFromFilePath(node.filePath);
+        if (!nextPath) {
+            continue;
+        }
+
+        const entity = `file:${node.filePath}`;
+        const normalized = normalizePath(nextPath);
+        const shape = pathShape(normalized);
+
+        if (!byPath.has(normalized)) {
+            byPath.set(normalized, entity);
+        }
+        if (!byShape.has(shape)) {
+            byShape.set(shape, entity);
+        }
+        if (!pathByEntity.has(entity)) {
+            pathByEntity.set(entity, normalized);
+        }
+    }
+
     return { byPath, byShape, pathByEntity };
+}
+
+function nextjsRouteFromFilePath(filePath: string): string | null {
+    const clean = filePath.replace(/\\/g, "/");
+
+    const appMatch = /(?:^|\/)(?:src\/)?app\/(.+\/)?page\.(?:tsx?|jsx?)$/i.exec(clean);
+    if (appMatch) {
+        const rawDir = (appMatch[1] ?? "").replace(/\/+$/, "");
+        const segments = rawDir
+            .split("/")
+            .filter(Boolean)
+            /* Strip Next.js route groups like (auth) or (marketing) */
+            .filter((seg) => !/^\([^)]+\)$/.test(seg));
+        return segments.length === 0 ? "/" : `/${segments.join("/")}`;
+    }
+
+    const pagesMatch = /(?:^|\/)(?:src\/)?pages\/(.+)\.(?:tsx?|jsx?)$/i.exec(clean);
+    if (pagesMatch) {
+        const raw = pagesMatch[1];
+        if (
+            raw.startsWith("api/") ||
+            raw === "api" ||
+            /^_(?:app|document|error)$/i.test(raw)
+        ) {
+            return null;
+        }
+        const withoutIndex = raw.replace(/(?:^|\/)index$/i, "");
+        return withoutIndex === "" ? "/" : `/${withoutIndex}`;
+    }
+
+    return null;
 }
 
 /** Resolve a concrete navigation target path to the page entity it renders. */

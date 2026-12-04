@@ -31,9 +31,9 @@ interface ChatCompletionResponse {
 }
 
 /**
- * Minimal OpenAI-compatible chat completion client for the analysis LLM
- * API (currently Groq, https://console.groq.com). Uses the global fetch
- * (Node 18+) — no additional dependency.
+ * Minimal OpenAI-compatible chat completion client. The default provider
+ * is xAI Grok (https://console.x.ai). Uses the global fetch (Node 18+) —
+ * no additional dependency.
  */
 export async function chatComplete(
     messages: ChatMessage[],
@@ -60,6 +60,24 @@ export async function chatComplete(
 
     try {
 
+        const payload: Record<string, unknown> = {
+            model: env.llm.model,
+            messages,
+            temperature: options.temperature ?? 0.2,
+            max_tokens: options.maxTokens ?? 1200
+        };
+
+        /*
+         * Groq reasoning models otherwise spend the token budget on hidden
+         * reasoning and return an empty `content`. xAI rejects this field.
+         */
+        if (
+            env.llm.baseUrl.includes("groq.com") ||
+            env.llm.model.includes("gpt-oss")
+        ) {
+            payload.reasoning_effort = "low";
+        }
+
         const response = await fetch(
             `${env.llm.baseUrl}/chat/completions`,
             {
@@ -68,18 +86,7 @@ export async function chatComplete(
                     "Content-Type": "application/json",
                     Authorization: `Bearer ${apiKey}`
                 },
-                body: JSON.stringify({
-                    model: env.llm.model,
-                    messages,
-                    temperature: options.temperature ?? 0.2,
-                    max_tokens: options.maxTokens ?? 1200,
-                    /*
-                     * Reasoning-capable models (e.g. gpt-oss) otherwise
-                     * spend the token budget on hidden reasoning and can
-                     * return an empty `content` for bounded calls.
-                     */
-                    reasoning_effort: "low"
-                }),
+                body: JSON.stringify(payload),
                 signal: controller.signal
             }
         );

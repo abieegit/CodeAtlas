@@ -37,6 +37,19 @@ export function parseFile(
         extension === ".tsx"
     ) {
         plugins.push("typescript");
+
+        /*
+         * Decorator-based frameworks (NestJS, TypeORM, class-validator,
+         * Angular) put @Decorator() on classes, methods, parameters and
+         * properties. Without these plugins every such file threw and was
+         * skipped, so those repositories produced a near-empty graph.
+         *
+         * "decorators-legacy" must be listed before "classProperties".
+         */
+        plugins.push("decorators-legacy");
+        plugins.push("classProperties");
+        plugins.push("classPrivateProperties");
+        plugins.push("classPrivateMethods");
     }
 
     if (

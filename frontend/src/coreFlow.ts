@@ -80,7 +80,11 @@ function splitWords(raw: string): string[] {
 /** `submitHandler` → "Submit", `calcPrices` → "Calculate prices". */
 export function humanizeName(raw: string): string {
 
-    const words = splitWords(raw.trim());
+    let words = splitWords(raw.trim());
+
+    if (words.length > 1 && /^(handle|on)$/i.test(words[0])) {
+        words = words.slice(1);
+    }
 
     if (words.length > 1) {
         const last = words[words.length - 1].toLowerCase();

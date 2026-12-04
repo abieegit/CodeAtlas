@@ -70,6 +70,8 @@ describe("Build 8.3 — path normalisation and shapes", () => {
         expect(pathShape("/product/:id")).toBe("/product/*");
         expect(pathShape("/product/42")).toBe("/product/*");
         expect(pathShape("/login")).toBe("/login");
+        expect(pathShape("/orders/${id}")).toBe("/orders/*");
+        expect(pathShape("/orders/[id]")).toBe("/orders/*");
     });
 });
 

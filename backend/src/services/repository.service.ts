@@ -59,6 +59,23 @@ export function findSourceFiles(
                 continue;
             }
 
+            const lowerName = entry.name.toLowerCase();
+
+            if (
+                lowerName.endsWith(".min.js") ||
+                lowerName.endsWith(".bundle.js")
+            ) {
+                continue;
+            }
+
+            try {
+                if (fs.statSync(fullPath).size > 800_000) {
+                    continue;
+                }
+            } catch {
+                continue;
+            }
+
             const extension =
                 path.extname(
                     entry.name

@@ -3,7 +3,10 @@ import { NextFunction, Request, Response } from "express";
 import { fetchGraph } from "../services/graph.service";
 import { findRepositoryForUser } from "../services/repositories.service";
 import { buildJourneys } from "../services/workflow/journey.service";
-import { presentJourney } from "../services/workflow/journey-presentation.service";
+import {
+    presentJourney,
+    presentJourneysBatch
+} from "../services/workflow/journey-presentation.service";
 import { LlmError } from "../services/analysis/llm.client";
 
 /**
@@ -71,7 +74,8 @@ export async function listJourneys(
         }
 
         const graph = await fetchGraph(repositoryId);
-        const journeys = buildJourneys(repository.name, graph);
+        const deterministic = buildJourneys(repository.name, graph);
+        const journeys = await presentJourneysBatch(repositoryId, deterministic);
 
         response.json({
             repository: repository.name,

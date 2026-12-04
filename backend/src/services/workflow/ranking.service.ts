@@ -72,6 +72,39 @@ export function scoreWorkflow(workflow: Workflow): number {
         score -= 6;
     }
 
+    /*
+     * A path that crosses layers (screen → server → saved data) is a core
+     * user flow. A helper that only calls other helpers is not.
+     */
+    let layers = 0;
+
+    if (entry === "ui_event" || entry === "frontend_route") {
+        layers += 1;
+    }
+
+    if (
+        hasEdge(workflow, "http") ||
+        workflow.steps.some(
+            (step) => step.kind === "route" || step.kind === "boundary"
+        )
+    ) {
+        layers += 1;
+    }
+
+    if (workflow.steps.some((step) => step.kind === "database")) {
+        layers += 1;
+    }
+
+    if (workflow.steps.some((step) => step.kind === "navigation")) {
+        layers += 1;
+    }
+
+    score += layers * 14;
+
+    if (entry === "exported_callable" && layers < 2) {
+        score -= 30;
+    }
+
     return Math.max(0, score);
 }
 

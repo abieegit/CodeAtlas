@@ -208,3 +208,133 @@ export async function presentJourney(
         throw error;
     }
 }
+
+const BATCH_CACHE = new Map<string, Map<string, { title?: string; summary?: string; stages: Map<string, string> }>>();
+const MAX_CACHE_ENTRIES = 50;
+
+const BATCH_SYSTEM_PROMPT =
+    "You explain software user journeys reconstructed by STATIC analysis in plain, " +
+    "everyday language so a developer understands the flow in one glance. " +
+    "Name each journey the way a person would (Checkout, Log in, Cart), never a function name. " +
+    "For each journey, rewrite its title, a 1-sentence summary, and a short plain-language " +
+    "description for each listed stageId. Never add, remove, or invent journeyIds or stageIds. " +
+    "Respond with STRICT JSON: " +
+    '{"journeys": [{"journeyId": string, "title": string, "summary": string, ' +
+    '"stages": [{"stageId": string, "text": string}]}]}.';
+
+function batchPrompt(journeys: Journey[]): string {
+    return journeys
+        .map((journey) => {
+            const stages = journey.stages
+                .map((s) => `  - ${s.id} | ${s.category} | ${s.label} | ${s.description}`)
+                .join("\n");
+            return `JourneyId: ${journey.id}\nTitle: ${journey.title}\nStages:\n${stages}`;
+        })
+        .join("\n\n");
+}
+
+function applyCachedBatch(
+    journeys: Journey[],
+    byJourney: Map<string, { title?: string; summary?: string; stages: Map<string, string> }>
+): Journey[] {
+    return journeys.map((journey) => {
+        const entry = byJourney.get(journey.id);
+        if (!entry) {
+            return journey;
+        }
+        return {
+            ...journey,
+            title: entry.title ?? journey.title,
+            description: entry.summary ?? journey.description,
+            stages: journey.stages.map((stage) => ({
+                ...stage,
+                description: entry.stages.get(stage.id) ?? stage.description
+            }))
+        };
+    });
+}
+
+/**
+ * Build 8.4 — Batch Groq semantic synthesis for the top 3–5 core journeys
+ * in a single cached LLM request. Strictly preserves all IDs, order, and edges.
+ */
+export async function presentJourneysBatch(
+    repositoryId: string,
+    journeys: Journey[]
+): Promise<Journey[]> {
+
+    if (!env.llm.key || journeys.length === 0) {
+        return journeys;
+    }
+
+    const cacheKey = `${repositoryId}:${journeys.map((j) => j.id).join(",")}`;
+    const cached = BATCH_CACHE.get(cacheKey);
+    if (cached) {
+        return applyCachedBatch(journeys, cached);
+    }
+
+    try {
+        const completion = await chatComplete(
+            [
+                { role: "system", content: BATCH_SYSTEM_PROMPT },
+                { role: "user", content: batchPrompt(journeys) }
+            ],
+            { maxTokens: 1600, temperature: 0.2 }
+        );
+
+        const parsed = parseJsonCompletion<{ journeys?: unknown }>(completion);
+        const items = Array.isArray(parsed?.journeys) ? parsed.journeys : [];
+        const journeyMap = new Map(journeys.map((j) => [j.id, j]));
+        const byJourney = new Map<string, { title?: string; summary?: string; stages: Map<string, string> }>();
+
+        for (const raw of items) {
+            const item = (raw ?? {}) as Record<string, unknown>;
+            const jId = typeof item.journeyId === "string" ? item.journeyId : "";
+            const target = journeyMap.get(jId);
+            if (!target) {
+                continue;
+            }
+
+            const allowedStages = new Set(target.stages.map((s) => s.id));
+            const stages = new Map<string, string>();
+            if (Array.isArray(item.stages)) {
+                for (const rawStage of item.stages as unknown[]) {
+                    const st = (rawStage ?? {}) as Record<string, unknown>;
+                    const sId = typeof st.stageId === "string" ? st.stageId : "";
+                    const text = clip(st.text, MAX_STAGE_TEXT);
+                    if (allowedStages.has(sId) && text !== null) {
+                        stages.set(sId, text);
+                    }
+                }
+            }
+
+            byJourney.set(jId, {
+                title: clip(item.title, MAX_TITLE) ?? undefined,
+                summary: clip(item.summary, MAX_SUMMARY) ?? undefined,
+                stages
+            });
+        }
+
+        if (byJourney.size > 0) {
+            if (BATCH_CACHE.size >= MAX_CACHE_ENTRIES) {
+                const oldest = BATCH_CACHE.keys().next().value;
+                if (oldest) {
+                    BATCH_CACHE.delete(oldest);
+                }
+            }
+            BATCH_CACHE.set(cacheKey, byJourney);
+            return applyCachedBatch(journeys, byJourney);
+        }
+
+        return journeys;
+
+    } catch (error) {
+        if (error instanceof LlmError) {
+            console.warn(
+                `[journey] batch presentation skipped for ${repositoryId}: ${error.message}`
+            );
+            return journeys;
+        }
+        throw error;
+    }
+}

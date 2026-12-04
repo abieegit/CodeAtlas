@@ -9,26 +9,21 @@ reads measurements and code snippets the graph produced, and puts them into word
 
 This document is written in plain, natural language in three sections:
 
-1. **The technology stack and how it executes** — what each technology is and the order
-   in which the pieces pass work to each other.
+1. **Technology stack and how it executes** — what each technology is, the architecture at a
+   glance, and the order in which the pieces pass work to each other.
 2. **Every feature explained** — what each part of the product does, one by one.
 3. **The complete project workflow** — the full journey of one repository, start to finish.
 
-A note on current state: the project is at **Build 8.3 (coremation accurate workflows)**. Coremation
-now resolves a URL back to the page component it renders (a frontend **route table**), chains
-separate page flows into one end-to-end **business journey** using only real `<Route>` /
-`navigate()` / `<Link>` evidence, and computes completeness from evidence instead of assuming
-`partial`. The UI is a full-size, pannable/zoomable **animated** concept map — glowing, self-drawing
-branches, a travelling glow dot, Play/Pause/Replay/speed — whose points open an animated card with
-the whole flow in plain language (toggle / Escape / click-outside to close). A validated, optional
-Groq layer may re-word journeys/stages but never changes structure. Per-build history below.
+A note on current state: the project closed **Build 8.4**. Coremation draws **3–5 core user flows** from milestone evidence only (a click or page, a move to another page, a server call, a save). Helper functions stay off the map. Wording uses **xAI Grok** (`grok-4.7` at `https://api.x.ai/v1`) when `LLM_API_KEY` is set, and stays deterministic when it is not. **Build 9.1** (public site) is already in git. **Build 10** is the next open requirement. Per-build history below.
 
 **Build logs:** Build 01 `build-01-prototype-test01.md` · 02 `build-02-kg-relevance-ui.md` ·
 03 `build-03-graph-navigation.md` · 04 `build-04-analysis-reports.md` · 05 `build-05-coremation.md`
 (closed) · 06 `build-06-auth-and-ownership.md` (closed) · 07 `build-07-upload-and-async-analysis.md`
 (closed) · 08 `build-08-coremation-workflow-intelligence.md` (closed) · 8.1 `build-8.1-coremation-journeys.md` (closed) · 8.2
 `build-8.2-coremation-journeys-engine.md` (closed) · 8.3
-[`build-8.3-coremation-accurate-workflows.md`](./build-8.3-coremation-accurate-workflows.md) (current).
+[`build-8.3-coremation-accurate-workflows.md`](./build-8.3-coremation-accurate-workflows.md) (closed) · 8.4
+[`build-8.4-coremation-milestone-flows.md`](./build-8.4-coremation-milestone-flows.md) (closed). Build 9.1 is the public website (already in git). The next open requirement is Build 10
+[`build-10-language-reach-and-worker-host.md`](./build-10-language-reach-and-worker-host.md).
 
 ---
 
@@ -49,15 +44,16 @@ Groq layer may re-word journeys/stages but never changes structure. Per-build hi
 | Accounts + database | Supabase **PostgreSQL** + `@supabase/supabase-js` 2.119 | Auth users, `profiles`, and `repositories` (ownership); scoped by Row Level Security |
 | Authentication | Supabase **Auth** | Email/password signup, login, logout, session restore, and server-side access-token verification (JWT) |
 | Object storage | Cloudflare **R2** (S3-compatible) + `@aws-sdk/client-s3` | Private storage of uploaded ZIPs; downloaded by the worker |
-| Job queue + worker | PostgreSQL `analysis_jobs` + a separate Node worker | Durable async jobs, claimed atomically with `FOR UPDATE SKIP LOCKED` |
-| AI layer | Any OpenAI-compatible `chat/completions` endpoint (Groq by default, model `openai/gpt-oss-120b`) via the built-in `fetch` | Turns measured graph facts into readable text; no SDK, no extra packages |
-| Frontend | React 18 + D3 7 + Tailwind CSS 3, built by Vite 5 | Interactive force-directed graph and the tabbed dashboard |
-| Testing | Vitest (backend + frontend), Supertest, Testing Library, jsdom | Automated tests for the pipeline, API, persistence and UI |
+| Job queue + worker | PostgreSQL `analysis_jobs` + a separate Node worker (`backend/src/worker.ts`) | Durable async jobs, claimed atomically with `FOR UPDATE SKIP LOCKED` — **no Redis** |
+| AI layer | Any OpenAI-compatible `chat/completions` endpoint. Default is **xAI Grok** (`https://api.x.ai/v1`, model `grok-4.7`) via the built-in `fetch` | Turns measured graph facts into readable text; no SDK, no extra packages |
+| Frontend | React 18.3 + D3 7.9 + Tailwind CSS 3.4, built by Vite 5.4 | Interactive force-directed graph, animated journey concept map, and the tabbed dashboard |
+| Testing | Vitest 5 (backend) / 2 (frontend), Supertest, Testing Library, jsdom | Automated tests for the pipeline, API, persistence and UI |
 | Infrastructure | Docker Compose (Neo4j only) | One command to start a local Neo4j for the demo |
 
 There are **three processes and three services**:
 
-- `backend/` (**API**) — Express REST API + analysis engine, runs on **http://localhost:5000**.
+- `backend/` (**API**) — Express REST API that accepts uploads and serves graphs/jobs/AI results,
+  runs on **http://localhost:5000**. It does not analyse code itself.
 - `backend/` (**worker**) — a **separate `node dist/worker.js` process** that runs queued jobs;
   it must run persistently in production.
 - `frontend/` — the browser dashboard, runs on **http://localhost:5173** (its dev server
@@ -67,34 +63,57 @@ There are **three processes and three services**:
 - **Neo4j** — runs on Bolt port **7687** (HTTP console on 7474). It is required for asynchronous
   graphs to be served back, because the in-memory fallback is per-process.
 
-### 1.2 How the stack executes (the hand-offs, in order)
+### 1.2 Architecture — who talks to whom
 
-Think of it as a relay where each technology hands its output to the next:
+```
+Browser — React 18 + D3 7 + Tailwind 3, Vite 5 (:5173)
+   │  every request carries the Supabase session token
+   ├─► Supabase Auth ......... issues + verifies the login token
+   └─► Express API (:5000) ... verifies the token, enforces ownership
+          ├─► Supabase PostgreSQL   profiles · repositories · analysis_jobs (the queue)
+          ├─► Cloudflare R2         the uploaded ZIP, private
+          ├─► Neo4j (:7687)         the knowledge graph
+          └─► LLM endpoint          wording only (xAI Grok by default)
 
-1. **React (browser)** sends the chosen ZIP to the backend with `POST /api/repositories/analyze`.
-2. **Vite's dev proxy** forwards that `/api` call to the **Express** server on port 5000.
-3. **Express** routes the request; the **Multer** middleware streams the file into a temp
-   uploads folder.
-4. The backend validates that it is really a ZIP (file-name extension **and** the `PK`
-   magic bytes), then **`unzipper`** extracts it into a fresh folder, skipping any entry
-   that would escape the target folder (zip-slip protection).
-5. **Babel** parses each source file into an AST and the **entity extractor** turns the AST
-   into graph nodes (File, Class, Function, Method).
-6. The **TypeScript Compiler API** builds a single program over all files, so the
-   **relationship extractor** can resolve what each import and each call really points to,
-   and produce graph edges (CONTAINS, IMPORTS, CALLS, EXTENDS).
-7. The **graph builder** assembles everything: it adds the Repository node and derived
-   Directory nodes, de-duplicates nodes, and drops dangling/duplicate/self edges. A final
-   **scope pass** tags each file with a category and whether it is in the default view.
-8. The finished graph is handed to the **Neo4j driver**, which writes it (scoped to this
-   repository). If Neo4j is unreachable, this step is skipped and the graph is kept **in
-   memory** instead — either way the graph is still returned.
-9. **Express** returns the graph as JSON; **React + D3** render it as an interactive
-   force-directed graph.
-10. Later, when the user opens an AI feature, the **backend** reads the stored graph (from
-    Neo4j, or from the in-memory fallback), builds a small measured summary, and sends it
-    to the **OpenAI-compatible LLM endpoint**. The model replies with text, which the
-    frontend displays. The model is never allowed to invent graph content.
+Worker — a SEPARATE Node process (node dist/worker.js)
+          ├─ claims one job from Supabase PostgreSQL (FOR UPDATE SKIP LOCKED)
+          ├─ downloads the ZIP from R2 → unzipper → Babel + TypeScript Compiler API
+          └─ writes the graph to Neo4j and updates the job's real stage/progress
+```
+
+The API never runs an analysis itself; it only accepts uploads and serves results. The
+worker is the only process that parses code and writes graphs.
+
+### 1.3 How the stack executes (the hand-offs, in order)
+
+1. **React (browser)** sends the ZIP with `POST /api/repositories/analyze` and the
+   Supabase token.
+2. **Vite's dev proxy** forwards `/api` to **Express** on port 5000. Express verifies the
+   token, then **Multer** streams the file in; the backend checks the `.zip` extension and
+   the `PK` magic bytes.
+3. Express creates an **owned `repositories` row**, uploads the ZIP to **private R2**, and
+   inserts an **`analysis_jobs` row** — then replies **202** with the repository + job ids.
+   No parsing happens in this request.
+4. The **worker** claims the pending job atomically, downloads the ZIP, and **`unzipper`**
+   extracts it safely (zip-slip protected, descends into a single top-level folder).
+5. **Babel** parses each source file into an AST; the entity extractor produces File,
+   Class, Function and Method nodes (plus a short source snippet per function).
+6. The **TypeScript Compiler API** builds one program over all files, so the relationship
+   extractor resolves what each import and each call really points at and emits edges
+   (CONTAINS, IMPORTS, CALLS, EXTENDS) with provenance.
+7. The **graph builder** adds the Repository and derived Directory nodes, de-duplicates,
+   drops dangling/duplicate/self edges, and a **scope pass** tags each file's category and
+   default-view relevance. Per-file **workflow evidence** (routes, requests, UI events,
+   navigation, DB/state, control flow, call occurrences) is stored on the File nodes.
+8. The worker writes the graph to **Neo4j**, scoped to that repository (best-effort — if
+   Neo4j is down the job records `graphPersisted: false`), and updates the job's real
+   **stage/progress** in PostgreSQL.
+9. The dashboard polls `GET /api/jobs/<id>`; on completion it loads
+   `GET /api/graph?repository=<id>` and **React + D3** render the force-directed graph.
+10. When the user opens an **AI feature (report, function summary, journey wording)**, the
+    backend reads the stored graph, builds a small measured summary, and sends it to the
+    **OpenAI-compatible LLM endpoint**. The model returns text only — it never decides what
+    is in the graph.
 
 A key architectural rule runs through all of this: **the backend builds the graph, the
 frontend only renders what the API returns.** The frontend never constructs graph
@@ -167,10 +186,21 @@ in-memory copy when Neo4j is unavailable or empty. This is why the app is fully 
 without a database.
 
 ### 2.5 The REST API
-A small, predictable JSON API: health check; ZIP analysis; read-back of a stored graph
-(optionally scoped to one repository); the list of stored repositories; the four AI/
-workflow endpoints (report, function summary, workflow list, workflow detail, workflow
-refinement). Details are listed in Section 3.
+All routes are mounted under `/api`; only `GET /health` is public. Everything else requires a
+verified Supabase token, and every repository-scoped route additionally verifies that the caller
+owns that repository.
+
+- **Core:** `GET /health` · `GET /repositories` · `GET /graph?repository=<id>` ·
+  `POST /repositories/analyze` (ZIP → 202 + job)
+- **Auth:** `GET /auth/me`
+- **Jobs (Build 07):** `GET /jobs` · `GET /jobs/:jobId` · `POST /jobs/:jobId/retry`
+- **AI (Build 04):** `GET /analysis?repository=<id>` · `GET /analysis/function?repository=<id>&nodeId=<id>`
+- **Coremation workflows (Build 05–08):** `GET /workflows` · `GET /workflows/:id` ·
+  `POST /workflows/:id/refine` · `POST /workflows/:id/explain`
+- **Journeys (Build 8.2–8.3):** `GET /journeys?repositoryId=<id>` · `GET /journeys/:id` ·
+  `POST /journeys/:id/explain`
+- **Secure source (Build 08):** `GET /repositories/:repositoryId/source?path=&start=&end=`
+  (reads only files present in that repository's analysed graph, from the private R2 archive)
 
 ### 2.6 Knowledge Graph tab (the main view)
 A D3 force-directed graph: zoom, pan, drag nodes, click to select, and neighbour
@@ -207,19 +237,13 @@ When a Function node is selected, the backend takes that function's captured
 single-sentence, ≤ 25-word description of the function's purpose. This is the other
 grounding route: it reasons over the real implementation text, not just counts.
 
-### 2.9 Coremation tab (candidate workflows, Build 05)
-Coremation reconstructs **candidate workflows** deterministically from the graph and the
-workflow evidence, and animates a simulated walk along one path. It shows a selector of
-candidate workflows, an SVG diagram laid out by graph depth, a path switcher (main /
-branch / error paths), playback controls (play, pause, replay, reset, prev/next step,
-speed), a moving marker, step details with branch condition and `file:line`, a provenance
-panel, and a text alternative for accessibility. A client request can be followed across
-the HTTP boundary into its route handler and onward, so one workflow can span frontend and
-backend. Anything unresolved or ambiguous is drawn dashed and labelled, so a guess can
-never look like a fact. There is also an optional **"Improve labels (AI)"** action that
-asks the LLM to *re-word* titles and labels only — it can never add, remove, reorder or
-rename steps, and the deterministic workflow is returned unchanged if the key is missing,
-the provider errors, or the output fails validation.
+### 2.9 Coremation — candidate workflows (the deterministic engine, Build 05)
+Under the UI, Coremation reconstructs **candidate workflows** deterministically from the graph and
+its workflow evidence. It finds entry points (route handlers, exported callables, UI event handlers,
+frontend routes), walks the ordered and branch-aware CALLS occurrences while breaking cycles, and
+follows a client request across the HTTP boundary into its route handler — so one workflow can span
+frontend and backend. Every step carries `file:line`; anything unresolved or ambiguous is kept and
+marked, never guessed. These workflows are what the journey layer (2.17–2.18) is built from.
 
 ### 2.10 AI safeguards and cost control (applies to 2.7–2.9)
 The API key lives only in the gitignored `backend/.env` and is read only in the backend.
@@ -295,15 +319,16 @@ a navigation "Opens receipt", and a conditional step shows "If …". The journey
 with a single **Replay** action, a selected step shows a one-line explanation plus **View code**
 (the secure source endpoint), and pure utility call chains are tucked under a collapsed **More
 technical paths** section. One subtle honesty line states the view is reconstructed from code, not a
-live recording. The Change Impact Analysis feature follows in Build 8.2.
+live recording. (Build 8.2 later replaced this with the journey concept map — see 2.17–2.18.)
 
 ### 2.17 Business-journey engine and concept map (Build 8.2)
 Coremation now builds **journeys**, not just call paths. `backend/src/services/workflow/journey.service.ts`
 groups each workflow's ordered steps into business stages (`user_action`, `processing`, `backend`,
 `data`, `decision`, `outcome`), draws stage edges and branches, and merges separate workflows only
-when they share at least two real graph entities (merged journeys are marked `partial`).
+when they share at least two real graph entities (this early rule marked every merged journey
+`partial`; Build 8.3 replaced it — see 2.18).
 `journey-validation.ts` drops any stage whose entity is not in the graph, and `GET /api/journeys` /
-`/api/journeys/:id` expose the result (ownership-checked). An optional Groq layer
+`/api/journeys/:id` expose the result (ownership-checked). An optional Grok layer
 (`journey-presentation.service.ts`) may re-word existing stage ids and never alters structure, with a
 deterministic fallback. The frontend renders a full-size, pannable/zoomable SVG concept map with
 auto-play + Replay, large stage cards, branch edges, and a click-through explanation card showing
@@ -334,16 +359,18 @@ migration, no graph-schema change.
 
 This is the whole journey of one repository through the system.
 
-**Step 1 — Start the system.** Two terminals are used (there is no root `package.json`):
-the backend (`cd backend && npm run dev` → port 5000) and the frontend
-(`cd frontend && npm run dev` → port 5173). Neo4j is started separately
-(`docker compose up -d neo4j`, Neo4j Desktop, or Aura). If Neo4j is not running, everything
-still works — only persistence is skipped. The required `backend/.env` holds the Neo4j
-connection details, the optional `LLM_API_KEY` (with `LLM_API_BASE_URL`, `LLM_MODEL`,
-`LLM_API_TIMEOUT_MS`), and the `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` /
-`SUPABASE_SECRET_KEY` values (Supabase's current key names); `frontend/.env.local` holds
-`VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`. Use `127.0.0.1` rather than `localhost`
-for Neo4j to avoid an IPv6 connection-refused.
+**Step 1 — Start the system.** Three commands are needed (there is no root `package.json`):
+the API (`cd backend && npm run dev` → port 5000), the **worker**
+(`cd backend && npm run dev:worker` — required, or uploads never get analysed), and the
+frontend (`cd frontend && npm run dev` → port 5173). Neo4j is started separately
+(`docker compose up -d neo4j`, Neo4j Desktop, or Aura). Without Neo4j the app still runs, but
+the worker's graph is not visible to the API process, so asynchronous graphs need it. The
+required `backend/.env` holds the Neo4j connection details, the `R2_*` storage keys, the
+optional `LLM_API_KEY` (with `LLM_API_BASE_URL`, `LLM_MODEL`, `LLM_API_TIMEOUT_MS`), and the
+`SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY` values (Supabase's current
+key names); `frontend/.env.local` holds `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`.
+Use `127.0.0.1` rather than `localhost` for Neo4j to avoid an IPv6 connection-refused. Both
+migrations in `backend/supabase/migrations/` must be applied.
 
 **Step 1b — Create an account and log in.** The dashboard is protected. A new user signs up
 (name, email, password) and confirms their email if confirmation is enabled; returning users
@@ -410,7 +437,7 @@ each flow's navigation targets through the route table, and chain the page flows
 full-size, pannable/zoomable concept map with glowing, self-drawing edges, a travelling glow dot and
 a live sweep (Play/Pause/Replay/speed). Clicking a point opens an animated card with a plain-language
 description, the **whole flow**, Before/After, evidence and **View code**; a second click (or Escape /
-click-outside) animates it closed. An optional, validated Groq layer may re-word journeys/stages but
+click-outside) animates it closed. An optional, validated Grok layer may re-word journeys/stages but
 never changes structure. All motion is local and respects reduced-motion.
 
 **Step 12 — Reload later.** The user can leave and come back: after a job completes the dashboard
@@ -424,8 +451,8 @@ extracts → parse with Babel and resolve symbols with the TypeScript Compiler A
 validate a typed knowledge graph with call occurrences and workflow evidence → persist it to Neo4j
 → the dashboard tracks the job's real status and loads the graph when it completes → explore it as
 an interactive graph, read an AI scalability/sustainability report, get AI one-line function
-summaries, and animate deterministically reconstructed candidate workflows — with the AI strictly
-describing what static analysis already proved.
+summaries, and watch evidence-backed **business journeys** on an animated concept map — with the AI
+strictly describing what static analysis already proved.
 
 > **Compatibility note.** Graphs persisted **before Build 06** were keyed by repository name and
 > are therefore unowned: no account can reach them, and re-analysing a repository under an

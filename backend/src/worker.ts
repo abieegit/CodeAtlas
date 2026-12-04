@@ -119,11 +119,15 @@ export async function processJob(job: AnalysisJob): Promise<void> {
 
         extractionDir = extracted.extractionDir;
 
-        if (findSourceFiles(extracted.repositoryPath).length === 0) {
+        const sourceCount = findSourceFiles(extracted.repositoryPath).length;
+
+        if (sourceCount === 0) {
             throw new PermanentJobError(
                 "No supported JavaScript/TypeScript files were found in the archive."
             );
         }
+
+        log(`job ${job.id} parsing ${sourceCount} source files`);
 
         /* --- parsing / building the graph (one existing call) --- */
         await updateJobProgress(job.id, {
@@ -196,19 +200,6 @@ export async function processJob(job: AnalysisJob): Promise<void> {
     }
 }
 
-async function tick(): Promise<void> {
-
-    const job = await claimNextJob(env.worker.staleSeconds);
-
-    if (!job) {
-        return;
-    }
-
-    log(`claimed job ${job.id} (attempt ${job.attempt_count}/${job.max_attempts}).`);
-
-    await processJob(job);
-}
-
 async function main(): Promise<void> {
 
     /* The worker cannot function without Supabase or R2 — fail fast. */
@@ -223,13 +214,28 @@ async function main(): Promise<void> {
 
     while (running) {
 
+        let claimed = false;
+
         try {
-            await tick();
+            const job = await claimNextJob(env.worker.staleSeconds);
+
+            if (job) {
+                claimed = true;
+                log(
+                    `claimed job ${job.id} (attempt ${job.attempt_count}/${job.max_attempts}).`
+                );
+                await processJob(job);
+            }
         } catch (error) {
             log(`loop error: ${(error as Error).message}`);
         }
 
-        if (running) {
+        /*
+         * Sleep only when the queue is empty. After finishing a job, claim the
+         * next one immediately so back-to-back uploads are not delayed by the
+         * poll interval.
+         */
+        if (running && !claimed) {
             await sleep(env.worker.pollIntervalMs);
         }
     }

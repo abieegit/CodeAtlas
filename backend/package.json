@@ -4,6 +4,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "dev:all": "node scripts/dev-all.js",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "dev:worker": "ts-node-dev --respawn --transpile-only src/worker.ts",

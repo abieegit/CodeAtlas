@@ -28,7 +28,24 @@ import { confidenceOf, scoreWorkflow, validateWorkflow } from "./ranking.service
  * Hard limits: a large repository must not be able to make this service
  * explode in time, memory or payload size.
  */
-const MAX_WORKFLOWS = 12;
+const MAX_WORKFLOWS = 24;
+
+const ENTRY_PRIORITY: Record<EntryType, number> = {
+    ui_event: 0,
+    frontend_route: 1,
+    api_route: 2,
+    route: 3,
+    exported_callable: 4
+};
+
+/** Per-type budgets so a pile of helpers cannot crowd out user-facing flows. */
+const ENTRY_BUDGET: Record<EntryType, number> = {
+    ui_event: 10,
+    frontend_route: 8,
+    api_route: 8,
+    route: 4,
+    exported_callable: 4
+};
 const MAX_STEPS_PER_WORKFLOW = 24;
 const MAX_DEPTH = 10;
 const MAX_PATHS_PER_WORKFLOW = 8;
@@ -444,8 +461,23 @@ export function buildWorkflows(
 
     const workflows: Workflow[] = [];
     const unresolvedTotal = unresolvedCountFor(graph);
+    const builtByType = new Map<EntryType, number>();
+
+    /*
+     * User actions and pages first, then API routes, then leftover exports.
+     * A long helper chain must not fill the budget before a click handler.
+     */
+    entries.sort(
+        (a, b) => ENTRY_PRIORITY[a.entryType] - ENTRY_PRIORITY[b.entryType]
+    );
 
     for (const candidate of entries) {
+
+        const already = builtByType.get(candidate.entryType) ?? 0;
+
+        if (already >= ENTRY_BUDGET[candidate.entryType]) {
+            continue;
+        }
 
         if (workflows.length >= MAX_WORKFLOWS) {
             break;
@@ -963,6 +995,11 @@ export function buildWorkflows(
             continue;
         }
 
+        builtByType.set(
+            candidate.entryType,
+            (builtByType.get(candidate.entryType) ?? 0) + 1
+        );
+
         const routeLabel = candidate.viaRouteKey
             ? routeByKey.get(candidate.viaRouteKey)?.step.label ?? ""
             : "";
@@ -1061,7 +1098,12 @@ export function buildWorkflows(
     }));
 
     return ranked
-        .sort((a, b) => b.steps.length - a.steps.length)
+        .sort(
+            (a, b) =>
+                b.steps.length - a.steps.length ||
+                (b.rankingScore ?? 0) - (a.rankingScore ?? 0) ||
+                a.id.localeCompare(b.id)
+        )
         .slice(0, MAX_WORKFLOWS);
 }
 

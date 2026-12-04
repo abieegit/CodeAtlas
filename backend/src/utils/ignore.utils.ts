@@ -9,7 +9,16 @@ export const IGNORED_DIRECTORIES = [
     "coverage",
     ".next",
     "out",
-    "vendor"
+    "vendor",
+    ".turbo",
+    ".cache",
+    ".parcel-cache",
+    "storybook-static",
+    "venv",
+    ".venv",
+    "__pycache__",
+    "bower_components",
+    "tmp"
 ];
 
 export function isIgnoredDirectory(
