@@ -222,7 +222,15 @@ export interface FileWorkflowEvidence {
     navigations?: NavigationEvidence[];
     dbOperations?: DbOperationEvidence[];
     stateOperations?: StateOperationEvidence[];
-    /** 2 once Build 08 evidence has been produced; absent = Build 05. */
+    externalCalls?: Array<{
+        packageName: string;
+        method: string;
+        callerId: string | null;
+        filePath: string;
+        line: number;
+    }>;
+    packages?: string[];
+    /** 2 once Build 08 evidence has been produced; 3 adds Tier 1 evidence. */
     schemaVersion?: number;
 }
 

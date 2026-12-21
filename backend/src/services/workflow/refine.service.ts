@@ -3,6 +3,7 @@ import { env } from "../../config/env";
 import {
     chatComplete,
     LlmError,
+    llmDisabled,
     parseJsonCompletion
 } from "../analysis/llm.client";
 
@@ -511,11 +512,13 @@ export async function explainWorkflow(
     workflow: Workflow
 ): Promise<WorkflowExplanation> {
 
-    if (!env.llm.key) {
+    if (llmDisabled() || !env.llm.key) {
         return deterministicExplanation(
             workflow,
             "unavailable",
-            "No LLM API key is configured."
+            llmDisabled()
+                ? "LLM calls are disabled (LLM_DISABLED=true)."
+                : "No LLM API key is configured."
         );
     }
 

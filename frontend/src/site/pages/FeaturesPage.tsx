@@ -1,5 +1,5 @@
 import { Link } from "../../router";
-import PipelineDiagram from "../PipelineDiagram";
+import LanguageStrip from "../LanguageStrip";
 
 interface Feature {
     title: string;
@@ -15,13 +15,10 @@ interface Feature {
 const FEATURES: Feature[] = [
     {
         title: "Knowledge graph",
-        summary:
-            "An interactive map of the repository: what contains what, which files import which, which functions call which, and which classes extend which.",
+        summary: "An interactive map of files, calls, and imports.",
         points: [
-            "Node types: Repository, Directory, File, Class, Function, Method",
-            "Relationships: CONTAINS, IMPORTS, CALLS, EXTENDS",
-            "Search, zoom, pan, drag and a details panel for every node",
-            "Application and Full scope, plus reversible filters"
+            "Search, zoom, and inspect any node",
+            "Filter to the application or the full repository"
         ],
         status: "Implemented"
     },
@@ -89,20 +86,18 @@ const FEATURES: Feature[] = [
 export default function FeaturesPage() {
 
     return (
-        <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-14 sm:px-6 sm:py-16">
+        <div className="mx-auto flex w-[80%] flex-col gap-12 px-4 py-14 sm:px-6 sm:py-16">
 
             <header className="animate-fade-slide-up flex flex-col gap-4">
                 <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-3xl font-semibold text-transparent sm:text-4xl">
-                    Everything CodeAtlas does today
+                    What CodeAtlas does
                 </h1>
-                <p className="max-w-2xl text-base leading-relaxed text-slate-300">
-                    Each item below is marked with whether it is implemented in
-                    the current build or planned. Nothing is listed as available
-                    before it works.
+                <p className="text-base text-black">
+                    Graph, report, journeys, and change impact.
                 </p>
             </header>
 
-            <PipelineDiagram />
+            <LanguageStrip />
 
             <div className="flex flex-col gap-4">
                 {FEATURES.map((feature) => (
@@ -146,7 +141,7 @@ export default function FeaturesPage() {
 
             <div className="flex flex-wrap gap-3">
                 <Link
-                    to="/app"
+                    to="/signup"
                     className="btn-liquid-primary rounded-full px-6 py-3 text-sm font-medium"
                 >
                     Get started

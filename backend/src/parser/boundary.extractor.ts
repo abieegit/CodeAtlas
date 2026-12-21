@@ -37,6 +37,8 @@ const ROUTER_FACTORIES = new Set([
 
 const ROUTER_OBJECT_NAMES = new Set(["app", "router", "server", "api"]);
 
+const HANDLER_WRAPPERS = new Set(["asyncHandler", "catchAsync", "wrap"]);
+
 const MAX_ROUTES_PER_FILE = 40;
 const MAX_REQUESTS_PER_FILE = 40;
 const MAX_MOUNTS_PER_FILE = 20;
@@ -177,6 +179,69 @@ function objectName(node: Node): string | null {
  * Route paths, handlers and methods come from the source text only. Nothing
  * here executes or guesses: an unresolvable URL is recorded as unresolvable.
  */
+function resolveHandlerArgs(args: Node[]): { middleware: string[]; handler: string } {
+    const middleware: string[] = [];
+    let handler = "";
+
+    args.forEach((arg, index) => {
+        const last = index === args.length - 1;
+        if (arg.type === "Identifier") {
+            if (last) {
+                handler = arg.name;
+            } else {
+                middleware.push(arg.name);
+            }
+            return;
+        }
+        if (
+            arg.type === "CallExpression" &&
+            HANDLER_WRAPPERS.has(calleeName(arg.callee)) &&
+            arg.arguments[0]?.type === "Identifier"
+        ) {
+            handler = arg.arguments[0].name;
+            return;
+        }
+        if (arg.type === "CallExpression") {
+            middleware.push(calleeName(arg.callee) || "middleware");
+        }
+    });
+
+    return { middleware, handler };
+}
+
+function routeChain(
+    call: Node,
+    isRouter: (node: Node) => boolean
+): { path: string; steps: Array<{ method: string; args: Node[] }> } | null {
+    const steps: Array<{ method: string; args: Node[] }> = [];
+    let current: Node = call;
+
+    while (
+        current.type === "CallExpression" &&
+        current.callee.type === "MemberExpression" &&
+        current.callee.property.type === "Identifier"
+    ) {
+        const method = current.callee.property.name;
+        if (method === "route") {
+            const pathArg = current.arguments[0];
+            if (!pathArg || pathArg.type !== "StringLiteral") {
+                return null;
+            }
+            if (!isRouter(current.callee.object)) {
+                return null;
+            }
+            return { path: pathArg.value, steps };
+        }
+        if (!HTTP_METHODS.has(method)) {
+            return null;
+        }
+        steps.unshift({ method: method.toUpperCase(), args: current.arguments });
+        current = current.callee.object;
+    }
+
+    return null;
+}
+
 export function extractBoundaries(
     ast: File,
     filePath: string,
@@ -341,6 +406,13 @@ export function extractBoundaries(
             return null;
         }
 
+        if (
+            callee.object.type === "Identifier" &&
+            axiosInstances.has(callee.object.name)
+        ) {
+            return null;
+        }
+
         if (firstArg.type !== "StringLiteral" || !firstArg.value.startsWith("/")) {
             return null;
         }
@@ -402,6 +474,42 @@ export function extractBoundaries(
             /* ----------------------------------------------
              * router.get("/x", middleware, handler)
              * ---------------------------------------------- */
+            const parent = path.parent;
+            const continued =
+                parent.type === "MemberExpression" && parent.object === path.node;
+
+            const chain = continued ? null : routeChain(path.node, isRouterObject);
+
+            if (chain && chain.path.startsWith("/")) {
+
+                for (const step of chain.steps) {
+
+                    if (routes.length >= MAX_ROUTES_PER_FILE) {
+                        truncated = true;
+                        break;
+                    }
+
+                    const resolved = resolveHandlerArgs(step.args);
+                    routes.push({
+                        method: step.method,
+                        path: chain.path,
+                        mountPath: "",
+                        fullPath: chain.path,
+                        handler: resolved.handler,
+                        handlerId: resolved.handler
+                            ? handlerIdFor(resolved.handler)
+                            : null,
+                        line,
+                        column,
+                        middleware: resolved.middleware
+                    });
+                }
+
+                if (chain.steps.length > 0) {
+                    return;
+                }
+            }
+
             const registration = isRouteRegistration(callee, args[0]);
 
             if (registration) {
@@ -411,22 +519,10 @@ export function extractBoundaries(
                     return;
                 }
 
-                const middleware: string[] = [];
-                let handler = "";
-                let handlerId: string | null = null;
-
-                for (const arg of args.slice(1)) {
-
-                    if (arg.type === "Identifier") {
-
-                        handler = arg.name;
-                        handlerId = handlerIdFor(arg.name);
-
-                    } else if (arg.type === "CallExpression") {
-
-                        middleware.push(calleeName(arg.callee) || "middleware");
-                    }
-                }
+                const resolved = resolveHandlerArgs(args.slice(1));
+                const middleware = resolved.middleware;
+                const handler = resolved.handler;
+                const handlerId = handler ? handlerIdFor(handler) : null;
 
                 routes.push({
                     method: registration.method,
@@ -446,6 +542,9 @@ export function extractBoundaries(
             /* ----------------------------------------------
              * fetch(url, { method }) / axios.get(url)
              * ---------------------------------------------- */
+            const isAxiosCall =
+                callee.type === "Identifier" && callee.name === "axios";
+
             const isFetch =
                 callee.type === "Identifier" && callee.name === "fetch";
 
@@ -459,7 +558,7 @@ export function extractBoundaries(
                 HTTP_METHODS.has(callee.property.name) &&
                 (axiosObject?.toLowerCase() === "axios" || isAxiosInstance);
 
-            if (!isFetch && !axiosStyle) {
+            if (!isFetch && !axiosStyle && !isAxiosCall) {
                 return;
             }
 
@@ -468,7 +567,21 @@ export function extractBoundaries(
                 return;
             }
 
-            const built = urlFromNode(args[0] ?? null, constants);
+            const config = isAxiosCall && args[0]?.type === "ObjectExpression"
+                ? args[0]
+                : null;
+            const configUrl = config?.properties.find(
+                (property) =>
+                    property.type === "ObjectProperty" &&
+                    property.key.type === "Identifier" &&
+                    property.key.name === "url"
+            );
+            const built = urlFromNode(
+                config && configUrl && configUrl.type === "ObjectProperty"
+                    ? configUrl.value
+                    : (args[0] ?? null),
+                constants
+            );
 
             let url = built.url;
             const isStatic = built.isStatic;
@@ -495,9 +608,11 @@ export function extractBoundaries(
                 ? (callee as { property: { name: string } }).property.name.toUpperCase()
                 : "GET";
 
-            if (isFetch && args[1] && args[1].type === "ObjectExpression") {
+            const methodSource = config ?? (isFetch && args[1]?.type === "ObjectExpression" ? args[1] : null);
 
-                for (const property of args[1].properties) {
+            if (methodSource && methodSource.type === "ObjectExpression") {
+
+                for (const property of methodSource.properties) {
 
                     if (
                         property.type === "ObjectProperty" &&

@@ -38,11 +38,12 @@ export interface AnalysisResult {
 export async function analyzeAndStore(
     repositoryPath: string,
     repositoryName: string,
-    repositoryId: string
+    repositoryId: string,
+    onFile?: (done: number, total: number) => void
 ): Promise<AnalysisResult> {
 
     const graph =
-        analyzeRepository(repositoryPath, repositoryName);
+        analyzeRepository(repositoryPath, repositoryName, onFile);
 
     /*
      * Keep the freshly analysed graph in memory so the report, summary and

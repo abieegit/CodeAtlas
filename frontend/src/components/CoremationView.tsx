@@ -533,15 +533,15 @@ export default function CoremationView({ repository }: { repository: string }) {
                     >
                         <defs>
                             <marker id="journey-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
-                                <path d="M0,0 L9,4.5 L0,9 z" fill="#818cf8" />
+                                <path d="M0,0 L9,4.5 L0,9 z" fill="#115e59" />
                             </marker>
                             <linearGradient id="journey-node-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stopColor="rgba(99, 102, 241, 0.14)" />
-                                <stop offset="100%" stopColor="rgba(8, 10, 20, 0.92)" />
+                                <stop offset="0%" stopColor="#ffffff" />
+                                <stop offset="100%" stopColor="#f8fafc" />
                             </linearGradient>
                             <linearGradient id="journey-node-active" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stopColor="rgba(99, 102, 241, 0.34)" />
-                                <stop offset="100%" stopColor="rgba(15, 20, 40, 0.96)" />
+                                <stop offset="0%" stopColor="#ccfbf1" />
+                                <stop offset="100%" stopColor="#f0fdfa" />
                             </linearGradient>
                             <filter id="journey-glow" x="-60%" y="-60%" width="220%" height="220%">
                                 <feGaussianBlur stdDeviation="3.6" result="blur" />
@@ -598,7 +598,7 @@ export default function CoremationView({ repository }: { repository: string }) {
                                         }
                                         d={edgePathOf(from, to)}
                                         fill="none"
-                                        stroke={active ? "#818cf8" : "rgba(129, 140, 248, 0.28)"}
+                                        stroke={active ? "#115e59" : "#cbd5e1"}
                                         strokeWidth={active ? 2.4 : 1.4}
                                         strokeDasharray={isBranch ? "6 4" : undefined}
                                         markerEnd="url(#journey-arrow)"
@@ -607,7 +607,7 @@ export default function CoremationView({ repository }: { repository: string }) {
                             })}
 
                             {!reducedMotion && activeEdge && (
-                                <circle r={5} fill="#c7d2fe" filter="url(#journey-glow)">
+                                <circle r={5} fill="#115e59" filter="url(#journey-glow)">
                                     <animateMotion
                                         dur={`${1.4 / speed}s`}
                                         repeatCount="indefinite"
@@ -658,21 +658,21 @@ export default function CoremationView({ repository }: { repository: string }) {
                                                     : stage.category === "outcome"
                                                       ? "#10b981"
                                                       : isSelected
-                                                        ? "#ffffff"
+                                                        ? "#115e59"
                                                         : isActive
-                                                          ? "#818cf8"
-                                                          : "rgba(129, 140, 248, 0.32)"
+                                                          ? "#115e59"
+                                                          : "#cbd5e1"
                                             }
                                             strokeWidth={isSelected || isActive ? 2.2 : 1.2}
                                             filter={isActive && !isSelected ? "url(#journey-glow)" : undefined}
                                         />
-                                        <text x={12} y={20} fontSize={9} fontWeight={600} fill={isSelected ? "#4338ca" : "#a5b4fc"}>
+                                        <text x={12} y={20} fontSize={9} fontWeight={600} fill={isSelected ? "#115e59" : "#000000"}>
                                             {categoryLabel(stage.category)}
                                         </text>
-                                        <text x={12} y={42} fontSize={13} fontWeight={600} fill={isSelected ? "#0f172a" : "#f8fafc"}>
+                                        <text x={12} y={42} fontSize={13} fontWeight={600} fill="#000000">
                                             {stage.label.length > 24 ? `${stage.label.slice(0, 23)}…` : stage.label}
                                         </text>
-                                        <text x={12} y={64} fontSize={10} fill={isSelected ? "#475569" : "#cbd5e1"}>
+                                        <text x={12} y={64} fontSize={10} fill="#000000">
                                             {stage.description.length > 36 ? `${stage.description.slice(0, 35)}…` : stage.description}
                                         </text>
                                     </g>

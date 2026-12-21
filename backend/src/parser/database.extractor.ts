@@ -57,6 +57,7 @@ export function extractDatabaseOperations(
 
     /* Model bindings: const User = mongoose.model("User", schema), etc. */
     const knownModels = new Set<string>();
+    const instances = new Map<string, string>();
 
     traverse(ast, {
 
@@ -90,6 +91,16 @@ export function extractDatabaseOperations(
                 path.node.id.type === "Identifier"
             ) {
                 knownModels.add(path.node.id.name);
+            }
+
+            if (
+                init &&
+                init.type === "NewExpression" &&
+                init.callee.type === "Identifier" &&
+                /^[A-Z]/.test(init.callee.name) &&
+                path.node.id.type === "Identifier"
+            ) {
+                instances.set(path.node.id.name, init.callee.name);
             }
         }
     });
@@ -127,6 +138,10 @@ export function extractDatabaseOperations(
 
                 if (/^[A-Z]/.test(receiver.name) || knownModels.has(receiver.name)) {
                     model = receiver.name;
+                    modelResolved = true;
+                    classified = true;
+                } else if (instances.has(receiver.name) && INSTANCE_METHODS.has(method)) {
+                    model = instances.get(receiver.name) ?? null;
                     modelResolved = true;
                     classified = true;
                 }

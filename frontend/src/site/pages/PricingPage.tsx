@@ -1,4 +1,5 @@
-import { Link } from "../../router";
+import { useAuth } from "../../auth/AuthContext";
+import { Link, navigate } from "../../router";
 import { PLANS } from "../plans";
 
 /**
@@ -10,17 +11,26 @@ import { PLANS } from "../plans";
  */
 export default function PricingPage() {
 
+    const { session } = useAuth();
+
+    function startFree(): void {
+        if (session) {
+            navigate("/app");
+            return;
+        }
+        window.sessionStorage.setItem("codeatlas.afterLogin", "/app");
+        navigate("/login");
+    }
+
     return (
-        <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-14 sm:px-6 sm:py-16">
+        <div className="mx-auto flex w-[80%] flex-col gap-10 px-4 py-14 sm:px-6 sm:py-16">
 
             <header className="animate-fade-slide-up flex flex-col gap-4">
                 <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-3xl font-semibold text-transparent sm:text-4xl">
                     Pricing
                 </h1>
-                <p className="max-w-2xl text-base leading-relaxed text-slate-300">
-                    Start free. Paid plans are listed with their limits, but
-                    payment is not enabled yet — selecting a paid plan records
-                    it as pending and does not activate a subscription.
+                <p className="max-w-2xl text-base leading-relaxed text-black">
+                    Start free. Payment is not enabled yet, so a paid plan stays pending.
                 </p>
             </header>
 
@@ -78,27 +88,28 @@ export default function PricingPage() {
                             </ul>
                         )}
 
-                        <Link
-                            to="/choose-plan"
-                            className={
-                                "mt-6 rounded-xl px-4 py-2.5 text-center text-sm font-medium " +
-                                (plan.id === "free"
-                                    ? "btn-liquid-primary"
-                                    : "btn-liquid")
-                            }
-                        >
-                            {plan.requiresPayment
-                                ? `Choose ${plan.name}`
-                                : "Start free"}
-                        </Link>
+                        {plan.id === "free" ? (
+                            <button
+                                type="button"
+                                onClick={startFree}
+                                className="btn-liquid-primary mt-6 rounded-xl px-4 py-2.5 text-center text-sm font-medium"
+                            >
+                                Start free
+                            </button>
+                        ) : (
+                            <Link
+                                to="/choose-plan"
+                                className="btn-liquid mt-6 rounded-xl px-4 py-2.5 text-center text-sm font-medium"
+                            >
+                                {`Choose ${plan.name}`}
+                            </Link>
+                        )}
                     </article>
                 ))}
             </div>
 
             <p className="text-xs leading-relaxed text-slate-400">
-                Limits are enforced by the application, not just displayed here.
-                Provider rate limits for any AI key still apply, and no plan
-                offers unlimited AI usage.
+                Limits are enforced by the application. No plan offers unlimited AI usage.
             </p>
         </div>
     );

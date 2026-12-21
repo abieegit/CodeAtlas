@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
  * graph.service is mocked so summarizeFunction can be exercised without
@@ -80,12 +80,17 @@ const graph: GraphData = {
     relationships: []
 };
 
+beforeEach(() => {
+    process.env.LLM_DISABLED = "false";
+});
+
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     clearReportCache();
     clearSummaryCache();
     env.llm.key = process.env.LLM_API_KEY ?? "test-key";
+    process.env.LLM_DISABLED = "true";
 });
 
 describe("generateRepositoryReport", () => {

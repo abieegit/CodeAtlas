@@ -4,7 +4,7 @@ import App from "../App";
 import AuthGate from "../auth/AuthGate";
 import { useAuth } from "../auth/AuthContext";
 import AuthScreen from "../components/AuthScreen";
-import { useRoute } from "../router";
+import { navigate, useRoute } from "../router";
 
 import SiteLayout from "./SiteLayout";
 import PlanSelectionPage from "./PlanSelectionPage";
@@ -32,7 +32,8 @@ const PUBLIC_PAGES = {
  * Route rules:
  *   - loading        → the existing "restoring your session" state
  *   - password reset → the existing AuthScreen recovery mode
- *   - /app           → AuthGate > App (the unchanged dashboard)
+ *   - /login /signup → the login and signup screens, with a way back home
+ *   - /app           → AuthGate > App; signed-out visitors go to /login
  *   - /choose-plan   → requires a session; otherwise the login screen
  *   - public pages   → always render inside SiteLayout
  */
@@ -51,6 +52,20 @@ export default function SiteRouter() {
         }
     }, [route.id]);
 
+    useEffect(() => {
+        if (loading || recovery) {
+            return;
+        }
+        if (!session && route.id === "app") {
+            navigate("/login", { replace: true });
+        }
+        if (session && (route.id === "login" || route.id === "signup")) {
+            const next = window.sessionStorage.getItem("codeatlas.afterLogin");
+            window.sessionStorage.removeItem("codeatlas.afterLogin");
+            navigate(next === "/app" ? "/app" : "/pricing", { replace: true });
+        }
+    }, [loading, recovery, session, route.id]);
+
     if (loading) {
         return (
             <div
@@ -64,6 +79,14 @@ export default function SiteRouter() {
 
     if (recovery) {
         return <AuthScreen recovery />;
+    }
+
+    if (route.id === "login" || route.id === "signup") {
+        return (
+            <SiteLayout route={route}>
+                <AuthScreen initialMode={route.id === "signup" ? "signup" : "login"} />
+            </SiteLayout>
+        );
     }
 
     if (route.id === "app") {

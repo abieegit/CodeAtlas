@@ -7,16 +7,22 @@ export default {
     theme: {
         extend: {
             colors: {
+                ink: "#000000",
+                muted: "#000000",
+                primary: { DEFAULT: "#115e59", hover: "#134e4a" },
                 obsidian: {
-                    950: "#030407",
-                    900: "#070910",
-                    850: "#0c101b"
+                    950: "rgba(255, 255, 255, 0.92)",
+                    900: "rgba(255, 255, 255, 0.9)",
+                    850: "#f8fafc"
                 }
             },
             boxShadow: {
-                "glass": "0 8px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
-                "glass-indigo": "0 10px 35px -5px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14)",
-                "btn-indigo": "0 4px 20px rgba(99, 102, 241, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28)"
+                "glass": "0 8px 30px rgba(23, 32, 51, 0.08)",
+                "glass-indigo": "0 8px 30px rgba(23, 32, 51, 0.08)",
+                "btn-indigo": "0 4px 16px rgba(17, 94, 89, 0.25)"
+            },
+            fontFamily: {
+                sans: ["Manrope", "Segoe UI", "system-ui", "sans-serif"]
             },
             keyframes: {
                 "fade-slide-up": {

@@ -54,19 +54,31 @@ export function parseFile(
 
     if (
         extension === ".tsx" ||
-        extension === ".jsx"
+        extension === ".jsx" ||
+        extension === ".js"
     ) {
         plugins.push("jsx");
     }
 
-    const result = parse(
-        sourceCode,
-        {
-            sourceType: "module",
-            plugins,
-            ranges: true
-        }
-    );
+    const options = {
+        sourceType: "module" as const,
+        plugins,
+        ranges: true
+    };
 
-    return result as File;
+    try {
+        return parse(sourceCode, options) as File;
+    } catch (error) {
+        /*
+         * A plain .js file can contain either JSX or a comparison.
+         * If the JSX plugin rejects the file, parse it again as script.
+         */
+        if (extension !== ".js") {
+            throw error;
+        }
+        return parse(sourceCode, {
+            ...options,
+            plugins: plugins.filter((plugin) => plugin !== "jsx")
+        }) as File;
+    }
 }

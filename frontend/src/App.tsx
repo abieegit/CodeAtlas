@@ -9,7 +9,9 @@ import Legend from "./components/Legend";
 import SearchPanel from "./components/SearchPanel";
 import UploadPanel from "./components/UploadPanel";
 import JobStatusPanel from "./components/JobStatusPanel";
-import CoremationView from "./components/CoremationView";
+import FlowBoard from "./components/FlowBoard";
+import ChangeImpactView from "./components/ChangeImpactView";
+import BrandLogo from "./components/BrandLogo";
 import {
     defaultFilters,
     filterGraph,
@@ -18,12 +20,13 @@ import {
 import type { GraphData, GraphNode } from "./types";
 import { useAuth } from "./auth/AuthContext";
 
-type View = "graph" | "report" | "coremation";
+type View = "graph" | "report" | "coremation" | "impact";
 
 const VIEWS: Array<{ id: View; label: string }> = [
     { id: "graph", label: "Knowledge Graph" },
     { id: "report", label: "Analysis Report" },
-    { id: "coremation", label: "Coremation" }
+    { id: "coremation", label: "Coremation" },
+    { id: "impact", label: "Change Impact" }
 ];
 
 export default function App() {
@@ -203,9 +206,7 @@ export default function App() {
                     </button>
 
                     <div className="flex items-center gap-2">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-indigo-400/30 bg-indigo-500/20 text-xs font-bold text-indigo-300 shadow-[0_0_14px_rgba(99,102,241,0.35)]">
-                            CA
-                        </span>
+                        <BrandLogo size={32} />
                         <h1 className="bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-base font-semibold text-transparent sm:text-lg">
                             CodeAtlas
                         </h1>
@@ -384,8 +385,8 @@ export default function App() {
                         {!graph ? (
                             <div className="flex h-full items-center justify-center p-6">
                                 <div className="glass-card animate-fade-slide-up max-w-md rounded-2xl p-8 text-center">
-                                    <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-400/30 bg-indigo-500/15 text-indigo-300 shadow-[0_0_20px_rgba(99,102,241,0.25)]">
-                                        CA
+                                    <div className="mx-auto mb-3 flex justify-center">
+                                        <BrandLogo size={40} />
                                     </div>
                                     <p className="text-sm font-medium text-slate-200">
                                         Upload a repository ZIP to build its knowledge graph.
@@ -441,13 +442,26 @@ export default function App() {
 
                                 {view === "coremation" &&
                                     (repository !== "" ? (
-                                        <CoremationView repository={repositoryKey} />
+                                        <div className="absolute inset-0">
+                                            <FlowBoard
+                                                repositoryId={repositoryKey}
+                                                repositoryName={repository}
+                                                jobId={activeJobId}
+                                            />
+                                        </div>
                                     ) : (
                                         <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-400">
                                             Analyze a repository first — workflows
                                             are reconstructed per stored repository.
                                         </div>
                                     ))}
+
+                                {view === "impact" && graph && (
+                                    <ChangeImpactView
+                                        graph={graph}
+                                        repositoryId={repositoryKey}
+                                    />
+                                )}
                             </>
                         )}
                     </div>

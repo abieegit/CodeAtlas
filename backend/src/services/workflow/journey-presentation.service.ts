@@ -3,6 +3,7 @@ import { env } from "../../config/env";
 import {
     chatComplete,
     LlmError,
+    llmDisabled,
     parseJsonCompletion
 } from "../analysis/llm.client";
 
@@ -163,11 +164,13 @@ export async function presentJourney(
     journey: Journey
 ): Promise<JourneyPresentation> {
 
-    if (!env.llm.key) {
+    if (llmDisabled() || !env.llm.key) {
         return deterministicPresentation(
             journey,
             "unavailable",
-            "No LLM API key is configured."
+            llmDisabled()
+                ? "LLM calls are disabled (LLM_DISABLED=true)."
+                : "No LLM API key is configured."
         );
     }
 
@@ -216,8 +219,10 @@ const BATCH_SYSTEM_PROMPT =
     "You explain software user journeys reconstructed by STATIC analysis in plain, " +
     "everyday language so a developer understands the flow in one glance. " +
     "Name each journey the way a person would (Checkout, Log in, Cart), never a function name. " +
-    "For each journey, rewrite its title, a 1-sentence summary, and a short plain-language " +
-    "description for each listed stageId. Never add, remove, or invent journeyIds or stageIds. " +
+    "Keep each stage specific: if it opens admin or user login, say that destination. " +
+    "Never replace a concrete step with 'the page' or 'something happens'. " +
+    "For each journey, rewrite its title, a 1-sentence summary of the whole path, and a short " +
+    "plain-language description for each listed stageId. Never add, remove, or invent journeyIds or stageIds. " +
     "Respond with STRICT JSON: " +
     '{"journeys": [{"journeyId": string, "title": string, "summary": string, ' +
     '"stages": [{"stageId": string, "text": string}]}]}.';
@@ -263,7 +268,7 @@ export async function presentJourneysBatch(
     journeys: Journey[]
 ): Promise<Journey[]> {
 
-    if (!env.llm.key || journeys.length === 0) {
+    if (llmDisabled() || !env.llm.key || journeys.length === 0) {
         return journeys;
     }
 

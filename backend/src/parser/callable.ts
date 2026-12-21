@@ -17,6 +17,9 @@ import { BranchKind } from "../models/graph.types";
  */
 const CALLBACK_HOOKS = new Set(["useCallback", "useMemo"]);
 
+/** Documented Express handler wrappers. The inner function keeps the outer name. */
+const HANDLER_WRAPPERS = new Set(["asyncHandler", "catchAsync", "wrap"]);
+
 /** Conditions are evidence for a label, so they are kept short. */
 const MAX_CONDITION_LENGTH = 120;
 
@@ -122,7 +125,7 @@ export function functionValueOfInitializer(
 
         if (
             callee.type === "Identifier" &&
-            CALLBACK_HOOKS.has(callee.name) &&
+            (CALLBACK_HOOKS.has(callee.name) || HANDLER_WRAPPERS.has(callee.name)) &&
             first &&
             first.type !== "SpreadElement" &&
             isFunctionNode(first)

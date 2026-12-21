@@ -247,7 +247,7 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
             .attr("orient", "auto")
             .append("path")
             .attr("d", "M0,-5L10,0L0,5")
-            .attr("fill", "#ffffff");
+            .attr("fill", "#000000");
 
         /*
          * Architectural icon artwork, declared once and referenced with
@@ -290,7 +290,7 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
 
         const link = container
             .append("g")
-            .attr("stroke", "#ffffff")
+            .attr("stroke", "#94a3b8")
             .selectAll<SVGLineElement, SimLink>("line")
             .data(links)
             .join("line")
@@ -306,8 +306,8 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
 
         node.append("circle")
             .attr("r", (datum) => TYPE_RADIUS[datum.type] ?? 8)
-            .attr("fill", (datum) => TYPE_COLORS[datum.type] ?? "#64748b")
-            .attr("stroke", "#000000")
+            .attr("fill", (datum) => TYPE_COLORS[datum.type] ?? "#475569")
+            .attr("stroke", "#172033")
             .attr("stroke-width", 1.5);
 
         node.append("title")
@@ -331,8 +331,8 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
             .attr("x", 10)
             .attr("y", 4)
             .attr("font-size", 10)
-            .attr("fill", "#ffffff")
-            .attr("stroke", "#000000")
+            .attr("fill", "#000000")
+            .attr("stroke", "#ffffff")
             .attr("stroke-width", 3)
             .attr("paint-order", "stroke");
 
@@ -451,7 +451,7 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
             node.attr("opacity", 1);
             link.attr("opacity", 1).attr("stroke-width", 1);
             circle
-                .attr("stroke", "#000000")
+                .attr("stroke", "#172033")
                 .attr("stroke-width", 1.5)
                 .style("filter", null);
             return;
@@ -493,14 +493,14 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
 
         circle
             .attr("stroke", (datum) =>
-                datum.id === selectedId ? "#ffffff" : "#000000"
+                datum.id === selectedId ? "#115e59" : "#000000"
             )
             .attr("stroke-width", (datum) =>
                 datum.id === selectedId ? 2.5 : 1.5
             )
             .style("filter", (datum) =>
                 datum.id === selectedId
-                    ? "drop-shadow(0 0 6px rgba(255,255,255,0.9))"
+                    ? "drop-shadow(0 0 6px rgba(17,94,89,0.45))"
                     : null
             );
 
@@ -550,8 +550,8 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
                 badge
                     .append("circle")
                     .attr("r", 7)
-                    .attr("fill", "#000000")
-                    .attr("stroke", "#3f3f46")
+                    .attr("fill", "#ffffff")
+                    .attr("stroke", "#cbd5e1")
                     .attr("stroke-width", 1);
 
                 badge
@@ -561,7 +561,7 @@ const GraphView = forwardRef<GraphViewHandle, Props>(function GraphView(
                     .attr("y", -5)
                     .attr("width", 10)
                     .attr("height", 10)
-                    .attr("color", "#ffffff");
+                    .attr("color", "#000000");
             });
 
     }, [showIcons, graph, layoutKey]);

@@ -167,11 +167,32 @@ function dbSentence(label: string): string {
     return `Saves${on}`;
 }
 
+function prettyDestination(target: string): string {
+
+    const bare = target.split("?")[0].replace(/^\/+|\/+$/g, "");
+
+    if (bare === "" || bare === "index" || bare === "home") {
+        return "the home screen";
+    }
+
+    const words = bare
+        .replace(/userlogin/gi, "user login")
+        .replace(/adminlogin/gi, "admin login")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .replace(/[-_./]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
+    return words === "" ? "the next screen" : words;
+}
+
 function navSentence(label: string): string {
     const target = label.replace(/^navigate\s*/i, "").trim();
-    return target === "" || target === "(dynamic)"
-        ? "Goes to the next page"
-        : `Opens ${target.replace(/^\/+/, "") || "the page"}`;
+    if (target === "" || target === "(dynamic)") {
+        return "Goes to the next screen";
+    }
+    return `Opens ${prettyDestination(target)}`;
 }
 
 function stepSentence(step: WorkflowStep): string {
@@ -404,11 +425,28 @@ function dedupeSteps(steps: WorkflowStep[]): WorkflowStep[] {
     return unique;
 }
 
+const NOISE_FUNCTION_RE =
+    /^(?:click|change|submit|close|open|toggle|press|callback|handler|fn|func|wrapper)$/i;
+
+function isNoiseFunction(step: WorkflowStep): boolean {
+
+    if (step.kind !== "function") {
+        return false;
+    }
+
+    const clean = step.label
+        .replace(/\s*\(await\)\s*$/i, "")
+        .replace(/\s*—\s*call path\s*$/i, "")
+        .trim();
+    const base = clean.split(".").pop() ?? clean;
+
+    return NOISE_FUNCTION_RE.test(base);
+}
+
 /**
- * Visual nodes are only the moments a person can follow: a click or page,
- * a jump to another page, a server call, or a save. Helper calls stay off
- * the map. When a flow has a single milestone, the last real action is kept
- * so the path still has a start and an end.
+ * Follow the entry the way a person would trace it: the click or request,
+ * the named calls it makes, then the page, server route, or save it reaches.
+ * Formatting helpers stay off the map. The path is capped so it stays readable.
  */
 function projectSteps(
     steps: WorkflowStep[],
@@ -416,40 +454,39 @@ function projectSteps(
     pageEntities: Set<string>
 ): WorkflowStep[] {
 
-    const milestones = dedupeSteps(
-        steps.filter((step) => isMilestoneStep(step, entryType, pageEntities))
+    const kept = dedupeSteps(
+        steps.filter((step) => {
+            if (
+                step.kind === "terminal" ||
+                step.kind === "error" ||
+                step.kind === "state"
+            ) {
+                return false;
+            }
+            if (isUtilityStep(step) || isNoiseFunction(step)) {
+                return false;
+            }
+            return (
+                isMilestoneStep(step, entryType, pageEntities) ||
+                step.kind === "function" ||
+                step.kind === "entry"
+            );
+        })
     );
 
-    const helpers = steps.filter(
-        (step) =>
-            !isMilestoneStep(step, entryType, pageEntities) &&
-            !isUtilityStep(step) &&
-            step.kind === "function"
-    );
-
-    if (milestones.length >= 2) {
-        return milestones;
+    if (kept.length <= 6) {
+        return kept;
     }
 
-    const sink = helpers[helpers.length - 1];
+    const first = kept[0];
+    const last = kept[kept.length - 1];
+    const middle = kept.slice(1, -1);
+    const preferred = [
+        ...middle.filter((step) => MILESTONE_KINDS.has(step.kind)),
+        ...middle.filter((step) => !MILESTONE_KINDS.has(step.kind))
+    ].slice(0, 4);
 
-    if (
-        milestones.length === 1 &&
-        sink &&
-        stepSentence(sink) !== stepSentence(milestones[0])
-    ) {
-        return [...milestones, sink];
-    }
-
-    if (
-        milestones.length === 0 &&
-        (entryType === "ui_event" || entryType === "frontend_route")
-    ) {
-        const kept = dedupeSteps(helpers).slice(0, 4);
-        return kept.length >= 2 ? kept : [];
-    }
-
-    return milestones;
+    return dedupeSteps([first, ...preferred, last]);
 }
 
 function groupSteps(
@@ -486,6 +523,23 @@ function edgeTypeFor(
         return "branch";
     }
     return "call";
+}
+
+function journeyRank(journey: Journey): number {
+
+    let score = journey.rankingScore ?? journey.stages.length;
+    score += Math.min(journey.stages.length, 6) * 4;
+
+    const blob = `${journey.title} ${journey.pathSentence ?? ""}`.toLowerCase();
+
+    if (
+        /\b(log\s*out|sign\s*out|contact us|contact|theme)\b/.test(blob) &&
+        journey.stages.length <= 3
+    ) {
+        score -= 40;
+    }
+
+    return score;
 }
 
 function journeyFromWorkflow(
@@ -973,12 +1027,7 @@ export function buildJourneys(
 
     const ranked = validated
         .filter((journey) => journey.stages.length >= 2)
-        .sort(
-            (a, b) =>
-                (b.rankingScore ?? b.stages.length) -
-                    (a.rankingScore ?? a.stages.length) ||
-                a.id.localeCompare(b.id)
-        )
+        .sort((a, b) => journeyRank(b) - journeyRank(a) || a.id.localeCompare(b.id))
         .slice(0, 5);
 
     const titleCount = new Map<string, number>();

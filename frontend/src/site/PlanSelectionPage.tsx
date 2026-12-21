@@ -43,7 +43,7 @@ export default function PlanSelectionPage() {
     }
 
     return (
-        <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-12 sm:px-6">
+        <div className="mx-auto flex w-[80%] flex-col gap-8 px-4 py-12 sm:px-6">
 
             <header className="animate-fade-slide-up flex flex-col gap-3">
                 <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-2xl font-semibold text-transparent sm:text-3xl">

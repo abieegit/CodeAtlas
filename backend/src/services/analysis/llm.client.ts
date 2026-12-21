@@ -14,6 +14,24 @@ export class LlmError extends Error {
     }
 }
 
+/**
+ * Thrown before any network call when LLM_DISABLED=true.
+ * Callers treat it like any other LlmError and keep deterministic text.
+ */
+export class LlmDisabled extends LlmError {
+    constructor() {
+        super(
+            "LLM calls are disabled (LLM_DISABLED=true).",
+            503
+        );
+        this.name = "LlmDisabled";
+    }
+}
+
+export function llmDisabled(): boolean {
+    return process.env.LLM_DISABLED === "true";
+}
+
 export interface ChatMessage {
     role: "system" | "user";
     content: string;
@@ -22,7 +40,8 @@ export interface ChatMessage {
 interface ChatCompletionResponse {
     choices?: Array<{
         message?: {
-            content?: string;
+            content?: string | null;
+            reasoning_content?: string | null;
         };
     }>;
     error?: {
@@ -42,6 +61,10 @@ export async function chatComplete(
         temperature?: number;
     } = {}
 ): Promise<string> {
+
+    if (llmDisabled()) {
+        throw new LlmDisabled();
+    }
 
     const apiKey = env.llm.key;
 
@@ -68,12 +91,16 @@ export async function chatComplete(
         };
 
         /*
-         * Groq reasoning models otherwise spend the token budget on hidden
-         * reasoning and return an empty `content`. xAI rejects this field.
+         * Reasoning models otherwise spend the token budget on hidden
+         * reasoning and return an empty answer. Low effort keeps the
+         * report and the journey wording inside the request timeout.
+         * Verified against api.x.ai as well as Groq.
          */
         if (
             env.llm.baseUrl.includes("groq.com") ||
-            env.llm.model.includes("gpt-oss")
+            env.llm.baseUrl.includes("x.ai") ||
+            env.llm.model.includes("gpt-oss") ||
+            env.llm.model.startsWith("grok-")
         ) {
             payload.reasoning_effort = "low";
         }
@@ -131,7 +158,13 @@ export async function chatComplete(
         const data =
             (await response.json()) as ChatCompletionResponse;
 
-        const content = data.choices?.[0]?.message?.content;
+        const message = data.choices?.[0]?.message;
+        const visible = message?.content;
+        const reasoned = message?.reasoning_content;
+        const content =
+            typeof visible === "string" && visible.trim() !== ""
+                ? visible
+                : reasoned;
 
         if (typeof content !== "string" || content.trim() === "") {
             throw new LlmError(

@@ -105,6 +105,23 @@ export function scoreWorkflow(workflow: Workflow): number {
         score -= 30;
     }
 
+    /*
+     * A click that only leaves the screen (log out, contact, theme) is not
+     * a core workflow. Real request paths keep their score.
+     */
+    const blob = `${workflow.title} ${workflow.steps
+        .map((step) => step.label)
+        .join(" ")}`.toLowerCase();
+
+    if (
+        layers < 3 &&
+        /\b(log\s*out|sign\s*out|contact|theme|toggle theme|navbar|sidebar)\b/.test(
+            blob
+        )
+    ) {
+        score -= 45;
+    }
+
     return Math.max(0, score);
 }
 

@@ -113,8 +113,8 @@ describe("Build 06 — authentication (mocked Supabase)", () => {
             "/api/graph?repository=x",
             "/api/analysis?repository=x",
             "/api/analysis/function?repository=x&nodeId=y",
-            "/api/workflows?repository=x",
-            "/api/workflows/wf-1?repository=x"
+            "/api/flows?repository=x",
+            "/api/flows/flow-1?repository=x"
         ];
 
         for (const route of routes) {

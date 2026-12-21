@@ -1,12 +1,16 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { useAuth } from "../auth/AuthContext";
+import BrandLogo from "./BrandLogo";
+import { Link, navigate, useRoute } from "../router";
 
 type Mode = "login" | "signup" | "reset" | "update";
 
 interface Props {
     /** Shown when the user arrived through a password-recovery link. */
     recovery?: boolean;
+    /** Starting form when the screen is opened from /login or /signup. */
+    initialMode?: "login" | "signup";
 }
 
 const inputClass =
@@ -16,11 +20,16 @@ const inputClass =
  * Login / signup / password-reset screen (Build 06), styled to match the
  * CodeAtlas dashboard (black surfaces, white text, neutral borders).
  */
-export default function AuthScreen({ recovery = false }: Props) {
+export default function AuthScreen({
+    recovery = false,
+    initialMode = "login"
+}: Props) {
 
     const { signIn, signUp, sendPasswordReset, updatePassword } = useAuth();
+    const route = useRoute();
+    const onAuthRoute = route.id === "login" || route.id === "signup";
 
-    const [mode, setMode] = useState<Mode>(recovery ? "update" : "login");
+    const [mode, setMode] = useState<Mode>(recovery ? "update" : initialMode);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [fullName, setFullName] = useState("");
@@ -30,11 +39,27 @@ export default function AuthScreen({ recovery = false }: Props) {
 
     const isUpdate = mode === "update";
 
+    useEffect(() => {
+        if (recovery) {
+            return;
+        }
+        if (route.id === "signup") {
+            setMode("signup");
+        } else if (route.id === "login") {
+            setMode("login");
+        }
+    }, [recovery, route.id]);
+
     function switchMode(next: Mode): void {
-        setMode(next);
         setError("");
         setNotice("");
         setPassword("");
+
+        setMode(next);
+
+        if (onAuthRoute && (next === "login" || next === "signup")) {
+            navigate(next === "signup" ? "/signup" : "/login");
+        }
     }
 
     async function submit(event: FormEvent): Promise<void> {
@@ -78,8 +103,12 @@ export default function AuthScreen({ recovery = false }: Props) {
                         "Account created. Check your inbox to confirm your " +
                             "email, then log in."
                     );
-                    setMode("login");
                     setPassword("");
+                    if (onAuthRoute) {
+                        navigate("/login");
+                    } else {
+                        setMode("login");
+                    }
                 }
 
             } else if (mode === "reset") {
@@ -117,10 +146,15 @@ export default function AuthScreen({ recovery = false }: Props) {
         <div className="flex min-h-full items-center justify-center px-4 py-10">
             <div className="glass-panel animate-scale-in w-full max-w-sm rounded-2xl p-7">
 
+                <Link
+                    to="/"
+                    className="mb-4 inline-flex text-sm font-medium text-black hover:underline"
+                >
+                    ← Back to home
+                </Link>
+
                 <div className="flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-indigo-400/30 bg-indigo-500/20 text-xs font-bold text-indigo-300 shadow-[0_0_14px_rgba(99,102,241,0.35)]">
-                        CA
-                    </span>
+                    <BrandLogo size={32} />
                     <h1 className="text-lg font-semibold text-white">CodeAtlas</h1>
                 </div>
 

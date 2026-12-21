@@ -36,7 +36,7 @@ export const env = {
         key: process.env.LLM_API_KEY ?? "",
         baseUrl: process.env.LLM_API_BASE_URL ?? "https://api.x.ai/v1",
         model: process.env.LLM_MODEL ?? "grok-4.7",
-        timeoutMs: Number(process.env.LLM_API_TIMEOUT_MS ?? 60000)
+        timeoutMs: Number(process.env.LLM_API_TIMEOUT_MS ?? 120000)
     },
     /*
      * Supabase (Build 06): Auth user verification plus the PostgreSQL
