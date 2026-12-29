@@ -231,8 +231,8 @@ export default function App() {
                                 className={
                                     "flex-1 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 md:flex-initial " +
                                     (active
-                                        ? "bg-indigo-500/30 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] ring-1 ring-indigo-400/45"
-                                        : "text-slate-400 hover:bg-white/[0.05] hover:text-white")
+                                        ? "bg-indigo-500/30 text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] ring-1 ring-indigo-400/45"
+                                        : "text-black hover:bg-slate-100 hover:text-black")
                                 }
                                 onClick={() => setView(entry.id)}
                             >

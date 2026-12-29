@@ -492,8 +492,8 @@ export default function CoremationView({ repository }: { repository: string }) {
                                         className={
                                             "rounded-full px-2.5 py-0.5 text-xs font-medium transition-all " +
                                             (speed === value
-                                                ? "bg-indigo-500/30 text-white ring-1 ring-indigo-400/45"
-                                                : "text-slate-400 hover:text-white")
+                                                ? "bg-indigo-500/30 text-black ring-1 ring-indigo-400/45"
+                                                : "text-black hover:text-black")
                                         }
                                         onClick={() => setSpeed(value)}
                                     >
@@ -807,8 +807,8 @@ export default function CoremationView({ repository }: { repository: string }) {
                                     className={
                                         "block w-full rounded-xl border px-3 py-2 text-left transition-all duration-150 " +
                                         (active
-                                            ? "border-indigo-400/50 bg-indigo-500/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-                                            : "border-white/10 bg-white/[0.02] text-slate-300 hover:border-indigo-400/30 hover:bg-white/[0.05] hover:text-white")
+                                            ? "border-indigo-400/50 bg-indigo-500/20 text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                                            : "border-slate-200 bg-white text-black hover:border-indigo-400/30 hover:bg-slate-100 hover:text-black")
                                     }
                                     onClick={() => setJourney(entry)}
                                 >

@@ -250,7 +250,7 @@ export default function AuthScreen({
                             <>
                                 <button
                                     type="button"
-                                    className="transition-colors hover:text-indigo-300"
+                                    className="text-black transition-colors hover:text-black"
                                     onClick={() => switchMode("signup")}
                                     disabled={busy}
                                 >
@@ -258,7 +258,7 @@ export default function AuthScreen({
                                 </button>
                                 <button
                                     type="button"
-                                    className="transition-colors hover:text-indigo-300"
+                                    className="text-black transition-colors hover:text-black"
                                     onClick={() => switchMode("reset")}
                                     disabled={busy}
                                 >
@@ -268,7 +268,7 @@ export default function AuthScreen({
                         ) : (
                             <button
                                 type="button"
-                                className="transition-colors hover:text-indigo-300"
+                                className="text-black transition-colors hover:text-black"
                                 onClick={() => switchMode("login")}
                                 disabled={busy}
                             >

@@ -496,3 +496,144 @@ User signup/login karta hai (Supabase Auth) → pricing ya dashboard par jata ha
 - Build 10 `build-10-language-reach-and-worker-host.md` — Python/SQL parser aur worker hosting, abhi open
 - Build v2.0 `build-v2.0-flow-rebuild.md` — Coremation flows
 - Build v2.1 `build-v2.1-change-impact.md` — Change Impact
+
+---
+
+## 7. Kabhi bhi system kaise chalaye (short runbook)
+
+Yeh section demo ke liye hai. Order galat ho to ZIP queue mein atak jati hai, jaise Neo4j band ho aur aap Analyze dabayein.
+
+### 7.1 Pehle yeh teen cheezen confirm karo
+
+1. **Supabase** cloud par already chal raha hota hai. Naya laptop ho to `backend/.env` aur `frontend/.env.local` wahi values hon. Migrations `0001` se `0004` ek dafa apply ho chuki hon.
+2. **R2** keys `.env` mein hon. Bina in ke upload reject hota hai.
+3. **LLM key** report ke liye chahiye. Graph aur Coremation ke liye zaroori nahi.
+
+Har dafa demo se **pehle** yeh order follow karo. Frontend pehle mat chalao, ZIP pehle mat upload karo.
+
+### 7.2 Har dafa yahi order
+
+**Step 1 — Neo4j (sab se pehle)**
+
+Project root se:
+
+```
+docker compose up -d neo4j
+```
+
+Browser mein `http://127.0.0.1:7474` kholo. Login: user `neo4j`, password `codeatlas123` (agar aap ne `.env` mein kuch aur na rakha ho). Console khul jaye to Neo4j zinda hai.
+
+**Step 2 — API**
+
+```
+cd backend
+npm run dev
+```
+
+Source change ke baad `npm start` mat use karo jab tak `npm run build` na kiya ho. `npm start` purana `dist` chalata hai.
+
+Log mein yeh dikhna chahiye: `CodeAtlas API listening on http://localhost:5000`
+
+Browser ya terminal se check:
+
+```
+http://localhost:5000/api/health
+```
+
+Jawab aisa hona chahiye: `{"status":"ok","neo4j":true}`
+
+Agar `neo4j: false` ho to **Analyze mat dabao**. Neo4j ko theek karo, phir health dobara dekho.
+
+**Step 3 — Worker (API ke baad, Analyze se pehle)**
+
+Alag terminal:
+
+```
+cd backend
+npm run dev:worker
+```
+
+Log: `[worker] started; polling every 1000ms`
+
+Worker band ho to upload queue mein padi rehti hai aur minutes tak stuck dikhti hai. Restart se job khud complete nahi hoti jab tak worker wapas na chale.
+
+**Step 4 — Frontend**
+
+Alag terminal:
+
+```
+cd frontend
+npm run dev
+```
+
+Browser: `http://localhost:5173` → Log in → **Open dashboard**.
+
+**Step 5 — Ab Analyze**
+
+ZIP tab upload karo jab:
+
+- health par `neo4j: true`
+- worker polling kar raha ho
+- aap dashboard par logged in ho
+
+Job `queued` se `downloading` → `parsing` → `completed` jani chahiye. 1–2 minute se zyada `queued` par atki ho to Section 7.4 dekho.
+
+### 7.3 Aaj wala ghalat order (dobara mat karna)
+
+Jo hua:
+
+1. Sirf backend + frontend chala diye.
+2. Neo4j check nahi kiya.
+3. ZIP upload + Analyze.
+4. Job queue mein atak gayi.
+5. App restart kiya. Queue khud saaf nahi hoti. Job database mein `pending` rehti hai.
+6. History clean ke baghair dobara test mushkil ho jata hai.
+
+Sahi rule: **Neo4j → API health `neo4j:true` → worker → frontend → phir Analyze.**
+
+### 7.4 Queue atak jaye to kaise saaf karein (manual)
+
+Yeh tab karo jab dashboard par repos `analyzing` / jobs `queued` par atki hon, worker na chala ho, ya Neo4j band tha.
+
+**Aasan raasta — Supabase SQL Editor** (cloud dashboard → SQL):
+
+Pehle dekho:
+
+```sql
+select id, name, status, created_at
+from repositories
+where status = 'analyzing'
+order by created_at desc;
+
+select id, repository_id, status, stage, created_at
+from analysis_jobs
+where status in ('pending', 'processing')
+order by created_at desc;
+```
+
+Phir queued repos hatao. Jobs, flows, impact rows cascade se delete ho jati hain:
+
+```sql
+delete from repositories
+where status = 'analyzing';
+```
+
+Dobara select chalao. Dono lists khali honi chahiye.
+
+Completed repos (`status = 'completed'`) yeh query nahi chhuti. Unko mat delete karo jab tak poori history nahi mitani.
+
+**ZIP files (optional):** R2 bucket se us repository ki `source.zip` bhi delete kar sakte ho. SQL sirf Postgres saaf karti hai. Demo ke liye SQL kaafi hai.
+
+**Phir test:** Neo4j on, API health `neo4j:true`, worker polling, frontend, naya ZIP, Analyze.
+
+### 7.5 30-second checklist
+
+| # | Cheez | OK kab |
+| --- | --- | --- |
+| 1 | Neo4j | `127.0.0.1:7474` khulta hai, `docker compose up -d neo4j` |
+| 2 | API | `:5000/api/health` → `neo4j: true` |
+| 3 | Worker | alag terminal, `npm run dev:worker` |
+| 4 | Frontend | `:5173`, logged in dashboard |
+| 5 | Analyze | tabhi, jab 1–3 green hon |
+
+Atki queue: Supabase SQL Editor mein `delete from repositories where status = 'analyzing';`

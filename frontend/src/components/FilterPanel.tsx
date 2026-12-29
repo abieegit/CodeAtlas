@@ -43,8 +43,8 @@ export default function FilterPanel({
                             className={
                                 "rounded-full px-2.5 py-1 text-[11px] font-medium transition-all " +
                                 (filters.scope === scope
-                                    ? "bg-indigo-500/30 text-white ring-1 ring-indigo-400/45"
-                                    : "text-slate-400 hover:text-white")
+                                    ? "bg-indigo-500/30 text-black ring-1 ring-indigo-400/45"
+                                    : "text-black hover:text-black")
                             }
                             onClick={() => onChange({ ...filters, scope })}
                         >
@@ -62,7 +62,7 @@ export default function FilterPanel({
                     {VISIBLE_ENTITY_TYPES.map((type) => (
                         <label
                             key={type}
-                            className="flex cursor-pointer items-center gap-1.5 text-slate-300 transition-colors hover:text-white"
+                            className="flex cursor-pointer items-center gap-1.5 text-black transition-colors hover:text-black"
                         >
                             <input
                                 type="checkbox"
@@ -82,7 +82,7 @@ export default function FilterPanel({
                     {ALL_RELATIONSHIP_TYPES.map((type) => (
                         <label
                             key={type}
-                            className="flex cursor-pointer items-center gap-1.5 text-slate-300 transition-colors hover:text-white"
+                            className="flex cursor-pointer items-center gap-1.5 text-black transition-colors hover:text-black"
                         >
                             <input
                                 type="checkbox"

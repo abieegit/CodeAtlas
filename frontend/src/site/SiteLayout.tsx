@@ -104,8 +104,8 @@ export default function SiteLayout({ route, children }: Props) {
                                     className={
                                         "rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 " +
                                         (active
-                                            ? "bg-indigo-500/25 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-indigo-400/40"
-                                            : "text-slate-400 hover:bg-white/[0.05] hover:text-white")
+                                            ? "bg-indigo-500/25 text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] ring-1 ring-indigo-400/40"
+                                            : "text-black hover:bg-slate-100 hover:text-black")
                                     }
                                 >
                                     {item.label}
@@ -176,8 +176,8 @@ export default function SiteLayout({ route, children }: Props) {
                                         className={
                                             "rounded-lg px-3 py-2 text-sm font-medium transition-colors " +
                                             (active
-                                                ? "bg-indigo-500/20 text-white ring-1 ring-indigo-400/30"
-                                                : "text-slate-300 hover:bg-white/[0.05] hover:text-white")
+                                                ? "bg-indigo-500/20 text-black ring-1 ring-indigo-400/30"
+                                                : "text-black hover:bg-slate-100 hover:text-black")
                                         }
                                     >
                                         {item.label}
@@ -209,12 +209,12 @@ export default function SiteLayout({ route, children }: Props) {
                             <Link
                                 key={item.to}
                                 to={item.to}
-                                className="transition-colors hover:text-indigo-300"
+                                className="text-black transition-colors hover:text-black"
                             >
                                 {item.label}
                             </Link>
                         ))}
-                        <Link to="/app" className="transition-colors hover:text-indigo-300">
+                        <Link to="/app" className="text-black transition-colors hover:text-black">
                             Dashboard
                         </Link>
                     </nav>

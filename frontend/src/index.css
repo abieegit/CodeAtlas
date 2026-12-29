@@ -137,7 +137,7 @@ textarea:focus-visible {
     .btn-liquid:hover:not(:disabled) {
         background: #f8fafc;
         border-color: #cbd5e1;
-        color: var(--ink);
+        color: #000000;
         transform: translateY(-1px);
         box-shadow:
             0 8px 24px -4px rgba(79, 70, 229, 0.28),
@@ -145,6 +145,7 @@ textarea:focus-visible {
     }
 
     .btn-liquid:active:not(:disabled) {
+        color: #000000;
         transform: translateY(0) scale(0.97);
     }
 
@@ -164,6 +165,7 @@ textarea:focus-visible {
         background: var(--primary);
         border: 1px solid var(--primary);
         color: #ffffff;
+        -webkit-text-fill-color: #ffffff;
         box-shadow:
             0 6px 24px -2px rgba(79, 70, 229, 0.45),
             inset 0 1px 0 rgba(255, 255, 255, 0.32);
@@ -171,7 +173,8 @@ textarea:focus-visible {
             transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
             background 200ms ease,
             border-color 200ms ease,
-            box-shadow 200ms ease;
+            box-shadow 200ms ease,
+            color 150ms ease;
     }
 
     .btn-liquid-primary::before {
@@ -196,6 +199,8 @@ textarea:focus-visible {
     .btn-liquid-primary:hover:not(:disabled) {
         background: var(--primary-hover);
         border-color: var(--primary-hover);
+        color: #ffffff;
+        -webkit-text-fill-color: #ffffff;
         transform: translateY(-1px);
         box-shadow:
             0 10px 30px -2px rgba(99, 102, 241, 0.6),
@@ -203,6 +208,8 @@ textarea:focus-visible {
     }
 
     .btn-liquid-primary:active:not(:disabled) {
+        color: #ffffff;
+        -webkit-text-fill-color: #ffffff;
         transform: translateY(0) scale(0.97);
     }
 
@@ -242,8 +249,11 @@ textarea:focus-visible {
 .text-slate-200,
 .text-slate-300,
 .text-neutral-300,
-.hover\:text-white:hover {
-    color: var(--ink);
+.hover\:text-white:hover,
+.hover\:text-indigo-300:hover,
+.group:hover .group-hover\:text-white {
+    color: #000000;
+    -webkit-text-fill-color: #000000;
 }
 
 .text-slate-400,
@@ -263,9 +273,43 @@ textarea:focus-visible {
 .text-indigo-200\/80,
 .text-indigo-300,
 .text-indigo-300\/80,
-.text-indigo-400,
-.hover\:text-indigo-300:hover {
+.text-indigo-400 {
     color: var(--primary);
+    -webkit-text-fill-color: var(--primary);
+}
+
+/*
+ * Button colours sit after the dark-theme remaps so hover/click cannot
+ * turn white text black on the teal primary, or white on a white chip.
+ */
+.btn-liquid,
+.btn-liquid:hover,
+.btn-liquid:active,
+.btn-liquid:focus,
+.btn-liquid:focus-visible {
+    color: #000000;
+    -webkit-text-fill-color: #000000;
+}
+
+.btn-liquid-primary,
+.btn-liquid-primary:hover,
+.btn-liquid-primary:active,
+.btn-liquid-primary:focus,
+.btn-liquid-primary:focus-visible,
+.btn-liquid-primary.text-white,
+.btn-liquid-primary:hover.text-white {
+    color: #ffffff;
+    -webkit-text-fill-color: #ffffff;
+}
+
+.btn-liquid::before,
+.btn-liquid-primary::before {
+    z-index: 0;
+}
+
+.btn-liquid,
+.btn-liquid-primary {
+    isolation: isolate;
 }
 
 .border-white\/10,
