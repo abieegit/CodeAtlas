@@ -24,10 +24,10 @@ export async function requireOwnedRepository(
         return;
     }
 
-    const repositoryId =
-        typeof request.query.repository === "string"
-            ? request.query.repository
-            : "";
+    const fromQuery = request.query.repository ?? request.query.repositoryId;
+    const fromParam = request.params.repositoryId ?? request.params.repository;
+    const raw = fromQuery ?? fromParam;
+    const repositoryId = typeof raw === "string" ? raw : "";
 
     if (repositoryId === "") {
         response.status(400).json({

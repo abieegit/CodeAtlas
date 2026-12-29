@@ -27,15 +27,16 @@ export const env = {
     ),
     keepExtracted: process.env.KEEP_EXTRACTED === "true",
     /*
-     * LLM API used by the analysis features (currently Groq,
-     * https://console.groq.com — OpenAI-compatible wire). The key lives
-     * only in backend/.env — never in source or docs.
+     * LLM API used by the analysis features. Default is xAI Grok
+     * (https://console.x.ai — OpenAI-compatible wire). Any
+     * chat/completions endpoint still works if LLM_API_BASE_URL is set.
+     * The key lives only in backend/.env — never in source or docs.
      */
     llm: {
         key: process.env.LLM_API_KEY ?? "",
-        baseUrl: process.env.LLM_API_BASE_URL ?? "https://api.groq.com/openai/v1",
-        model: process.env.LLM_MODEL ?? "openai/gpt-oss-120b",
-        timeoutMs: Number(process.env.LLM_API_TIMEOUT_MS ?? 60000)
+        baseUrl: process.env.LLM_API_BASE_URL ?? "https://api.x.ai/v1",
+        model: process.env.LLM_MODEL ?? "grok-4.7",
+        timeoutMs: Number(process.env.LLM_API_TIMEOUT_MS ?? 120000)
     },
     /*
      * Supabase (Build 06): Auth user verification plus the PostgreSQL
@@ -68,7 +69,7 @@ export const env = {
      * Asynchronous analysis worker (Build 07).
      */
     worker: {
-        pollIntervalMs: Number(process.env.WORKER_POLL_INTERVAL_MS ?? 3000),
+        pollIntervalMs: Number(process.env.WORKER_POLL_INTERVAL_MS ?? 1000),
         staleSeconds: Number(process.env.WORKER_STALE_SECONDS ?? 900)
     }
 };

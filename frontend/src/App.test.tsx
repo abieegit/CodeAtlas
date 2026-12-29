@@ -17,6 +17,11 @@ vi.mock("./api", () => ({
     fetchWorkflows: vi.fn(),
     fetchWorkflow: vi.fn(),
     fetchJourneys: vi.fn(),
+    listFlows: vi.fn(async () => ({ flows: [], unsupportedReason: null })),
+    fetchFlow: vi.fn(),
+    fetchEntityRelations: vi.fn(async () => ({ uses: [], usedBy: [] })),
+    fetchRepositorySummary: vi.fn(async () => ({ summary: null })),
+    fetchSource: vi.fn(),
     refineWorkflow: vi.fn(),
     clearWorkflowCaches: vi.fn()
 }));
@@ -29,7 +34,8 @@ const {
     fetchJob,
     fetchWorkflows,
     fetchWorkflow,
-    fetchJourneys
+    fetchJourneys,
+    listFlows
 } = vi.mocked(await import("./api"));
 
 function makeGraph(options: { outOfScopeDb?: boolean } = {}): GraphData {
@@ -311,7 +317,17 @@ describe("App Coremation tab (Build 05)", () => {
 
     it("sits immediately after Analysis Report and renders the workflow", async () => {
 
-        fetchJourneys.mockResolvedValue(journeyList as never);
+        listFlows.mockResolvedValue({
+            flows: [{
+                id: "flow-1",
+                title: "Connect",
+                summary: "Connect",
+                layers: ["service"],
+                gapCount: 0,
+                group: "Main flows"
+            }],
+            unsupportedReason: null
+        });
 
         await analyze(makeGraph());
 
@@ -332,15 +348,22 @@ describe("App Coremation tab (Build 05)", () => {
         expect(
             (await screen.findAllByText("Connect")).length
         ).toBeGreaterThan(0);
-        expect(
-            (await screen.findAllByText(/not a live user recording/i)).length
-        ).toBeGreaterThan(0);
-        expect(fetchJourneys).toHaveBeenCalledWith("demo");
+        expect(listFlows).toHaveBeenCalled();
     });
 
     it("does not disturb the knowledge graph when switching back", async () => {
 
-        fetchJourneys.mockResolvedValue(journeyList as never);
+        listFlows.mockResolvedValue({
+            flows: [{
+                id: "flow-1",
+                title: "Connect",
+                summary: "Connect",
+                layers: ["service"],
+                gapCount: 0,
+                group: "Main flows"
+            }],
+            unsupportedReason: null
+        });
 
         await analyze(makeGraph());
 

@@ -4,6 +4,7 @@ import * as path from "path";
 import unzipper from "unzipper";
 
 import { env } from "../config/env";
+import { isIgnoredDirectory } from "../utils/ignore.utils";
 
 import {
     ensureDirectory,
@@ -85,6 +86,19 @@ export async function extractZip(
             console.warn(
                 `[ingestion] Skipping unsafe archive entry: ${entry.path}`
             );
+            continue;
+        }
+
+        /*
+         * Dependencies inside a ZIP are not analysed, but extracting them
+         * still dominates a 30 MB upload. Skip those entries entirely.
+         */
+        if (
+            entry.path
+                .replace(/\\/g, "/")
+                .split("/")
+                .some((part) => isIgnoredDirectory(part))
+        ) {
             continue;
         }
 

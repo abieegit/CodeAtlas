@@ -13,26 +13,21 @@ const STACK = [
 export default function AboutPage() {
 
     return (
-        <div className="mx-auto flex max-w-3xl flex-col gap-10 px-4 py-14 sm:px-6 sm:py-16">
+        <div className="mx-auto flex w-[80%] flex-col gap-10 px-4 py-14 sm:px-6 sm:py-16">
 
             <header className="animate-fade-slide-up flex flex-col gap-4">
                 <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-3xl font-semibold text-transparent sm:text-4xl">
                     About CodeAtlas
                 </h1>
-                <p className="text-base leading-relaxed text-slate-300">
-                    CodeAtlas is a final-year project. It asks a simple question:
-                    when you open an unfamiliar repository, can static analysis
-                    tell you how it fits together before you read a single file?
+                <p className="text-base leading-relaxed text-black">
+                    CodeAtlas maps a repository before you read it file by file.
                 </p>
             </header>
 
             <section className="flex flex-col gap-3">
                 <h2 className="text-lg font-semibold text-white">Why a graph</h2>
-                <p className="text-sm leading-relaxed text-slate-300">
-                    A file tree shows where code is stored. It does not show what
-                    calls what, which module depends on which, or where a user
-                    action enters the system. Modelling the repository as a graph
-                    makes those relationships the primary thing you look at.
+                <p className="text-sm leading-relaxed text-black">
+                    A graph shows calls, imports, and entry points. A file tree does not.
                 </p>
             </section>
 
@@ -57,27 +52,21 @@ export default function AboutPage() {
 
             <section className="flex flex-col gap-3">
                 <h2 className="text-lg font-semibold text-white">What is out of scope</h2>
-                <p className="text-sm leading-relaxed text-slate-300">
-                    CodeAtlas does not run or trace your application, does not
-                    generate code, and does not train models. Change-impact
-                    analysis, runtime tracing and AI code generation are
-                    deliberately excluded from this project.
+                <p className="text-sm leading-relaxed text-black">
+                    Analysis is static. CodeAtlas does not run your app or train models.
                 </p>
             </section>
 
             <section className="flex flex-col gap-3">
                 <h2 className="text-lg font-semibold text-white">Accounts &amp; plans</h2>
-                <p className="text-sm leading-relaxed text-slate-300">
-                    Accounts and repository ownership are implemented. Plans are
-                    defined and displayed, but payment is not enabled yet: a
-                    paid plan selected today is recorded as pending rather than
-                    activated.
+                <p className="text-sm leading-relaxed text-black">
+                    You own every upload. Paid plans stay pending until payment exists.
                 </p>
             </section>
 
             <div>
                 <Link
-                    to="/app"
+                    to="/signup"
                     className="btn-liquid-primary rounded-full px-6 py-3 text-sm font-medium"
                 >
                     Get started

@@ -1,432 +1,639 @@
-# CodeAtlas — System Overview (natural-language guide for AI tools)
+# CodeAtlas — poora system guide
 
-CodeAtlas takes a JavaScript/TypeScript project (as a `.zip`), works out how that
-project is built — its files, folders, classes, functions, methods and how they
-connect — and turns the result into an interactive graph a developer can explore in
-the browser. On top of that graph it adds an AI explanation layer that describes what
-the static analysis already proved. The AI never decides what is in the graph; it only
-reads measurements and code snippets the graph produced, and puts them into words.
+Yeh file CodeAtlas ka current system samjhati hai. Language Roman Urdu hai, taake har step seedha samajh aa jaye. Technical naam English mein hi rakhe gaye hain, kyunke code aur services unhi naamon se chalte hain.
 
-This document is written in plain, natural language in three sections:
+CodeAtlas ek JavaScript / TypeScript project ki `.zip` leta hai, code ko parhta hai, aur us se ek knowledge graph banata hai. Graph ke upar yeh cheezen milti hain:
 
-1. **The technology stack and how it executes** — what each technology is and the order
-   in which the pieces pass work to each other.
-2. **Every feature explained** — what each part of the product does, one by one.
-3. **The complete project workflow** — the full journey of one repository, start to finish.
+- interactive Knowledge Graph
+- Analysis Report
+- Coremation journeys
+- Change Impact
 
-A note on current state: the project is at **Build 8.3 (coremation accurate workflows)**. Coremation
-now resolves a URL back to the page component it renders (a frontend **route table**), chains
-separate page flows into one end-to-end **business journey** using only real `<Route>` /
-`navigate()` / `<Link>` evidence, and computes completeness from evidence instead of assuming
-`partial`. The UI is a full-size, pannable/zoomable **animated** concept map — glowing, self-drawing
-branches, a travelling glow dot, Play/Pause/Replay/speed — whose points open an animated card with
-the whole flow in plain language (toggle / Escape / click-outside to close). A validated, optional
-Groq layer may re-word journeys/stages but never changes structure. Per-build history below.
+AI sirf woh baat likhta hai jo analysis pehle nikaal chuka ho. AI graph ke andar naya file, function, ya connection invent nahi karta.
 
-**Build logs:** Build 01 `build-01-prototype-test01.md` · 02 `build-02-kg-relevance-ui.md` ·
-03 `build-03-graph-navigation.md` · 04 `build-04-analysis-reports.md` · 05 `build-05-coremation.md`
-(closed) · 06 `build-06-auth-and-ownership.md` (closed) · 07 `build-07-upload-and-async-analysis.md`
-(closed) · 08 `build-08-coremation-workflow-intelligence.md` (closed) · 8.1 `build-8.1-coremation-journeys.md` (closed) · 8.2
-`build-8.2-coremation-journeys-engine.md` (closed) · 8.3
-[`build-8.3-coremation-accurate-workflows.md`](./build-8.3-coremation-accurate-workflows.md) (current).
+Abhi system **Build v2.0** (Coremation flows) aur **Build v2.1** (Change Impact) tak aa chuka hai. Public website, login, pricing, aur dashboard bhi isi system ka hissa hain. Plan limits aur payment abhi enforce nahi hote.
+
+Purane build logs neeche index mein hain. Yeh README unki jagah current system ki working batata hai.
 
 ---
 
-## Section 1 — Technology Stack and How It Executes
+## 1. System end-to-end kaise chalta hai
 
-### 1.1 The stack at a glance
+### 1.1 Teen processes, teen alag kaam
 
-| Layer | Technology | What it is used for |
+CodeAtlas ek hi program nahi hai. Local demo mein teen cheezen saath chalni chahiye:
+
+| Process | Kahan | Kaam |
 | --- | --- | --- |
-| Language / runtime | TypeScript on Node.js 18+ | One typed language from the API down to the browser |
-| Web API | Express 5 + CORS | Serves the REST endpoints the dashboard calls |
-| Upload handling | Multer 2 | Receives the uploaded ZIP file (50 MB limit) |
-| Archive extraction | `unzipper` 0.12 | Unpacks the ZIP safely into a folder on disk |
-| Code parsing | Babel (`@babel/parser`, `@babel/traverse`) | Reads each source file into an abstract syntax tree (AST) |
-| Symbol resolution | TypeScript Compiler API | Builds one type-aware program so calls resolve to the real target |
-| Graph database | Neo4j 5 + `neo4j-driver` 6 | Persists the graph (entities + typed relationships) |
-| Config | `dotenv` | Loads `backend/.env` once, independent of the working directory |
-| Accounts + database | Supabase **PostgreSQL** + `@supabase/supabase-js` 2.119 | Auth users, `profiles`, and `repositories` (ownership); scoped by Row Level Security |
-| Authentication | Supabase **Auth** | Email/password signup, login, logout, session restore, and server-side access-token verification (JWT) |
-| Object storage | Cloudflare **R2** (S3-compatible) + `@aws-sdk/client-s3` | Private storage of uploaded ZIPs; downloaded by the worker |
-| Job queue + worker | PostgreSQL `analysis_jobs` + a separate Node worker | Durable async jobs, claimed atomically with `FOR UPDATE SKIP LOCKED` |
-| AI layer | Any OpenAI-compatible `chat/completions` endpoint (Groq by default, model `openai/gpt-oss-120b`) via the built-in `fetch` | Turns measured graph facts into readable text; no SDK, no extra packages |
-| Frontend | React 18 + D3 7 + Tailwind CSS 3, built by Vite 5 | Interactive force-directed graph and the tabbed dashboard |
-| Testing | Vitest (backend + frontend), Supertest, Testing Library, jsdom | Automated tests for the pipeline, API, persistence and UI |
-| Infrastructure | Docker Compose (Neo4j only) | One command to start a local Neo4j for the demo |
+| Frontend | `frontend/`, `npm run dev`, port **5173** | Website aur dashboard. Browser yahi dekhta hai. |
+| API | `backend/`, `npm run dev` ya `npm start`, port **5000** | Login check, upload accept, graph/report/flows/impact serve. Yeh khud code parse nahi karta. |
+| Worker | `backend/`, `npm run dev:worker` | Queue se job uthata hai, ZIP kholta hai, code analyse karta hai, graph aur flows save karta hai. |
 
-There are **three processes and three services**:
+In ke peeche yeh services hain:
 
-- `backend/` (**API**) — Express REST API + analysis engine, runs on **http://localhost:5000**.
-- `backend/` (**worker**) — a **separate `node dist/worker.js` process** that runs queued jobs;
-  it must run persistently in production.
-- `frontend/` — the browser dashboard, runs on **http://localhost:5173** (its dev server
-  proxies any `/api/...` request to port 5000, so there are no CORS problems in development).
-- **Supabase** — Auth + PostgreSQL (accounts, ownership, and the `analysis_jobs` queue).
-- **Cloudflare R2** — private object storage for the uploaded ZIPs.
-- **Neo4j** — runs on Bolt port **7687** (HTTP console on 7474). It is required for asynchronous
-  graphs to be served back, because the in-memory fallback is per-process.
+- **Supabase Auth** — account aur login token
+- **Supabase PostgreSQL** — profiles, repositories, jobs, saved flows, saved impact
+- **Cloudflare R2** — uploaded ZIP, private
+- **Neo4j** — knowledge graph
+- **xAI Grok** (ya koi OpenAI-compatible endpoint) — sirf wording
 
-### 1.2 How the stack executes (the hand-offs, in order)
+Vite development mein `/api` ko port 5000 par bhej deta hai. Is liye browser seedha `http://localhost:5173` kholta hai, aur API calls khud backend tak pohanch jati hain.
 
-Think of it as a relay where each technology hands its output to the next:
+### 1.2 User ka poora rasta
 
-1. **React (browser)** sends the chosen ZIP to the backend with `POST /api/repositories/analyze`.
-2. **Vite's dev proxy** forwards that `/api` call to the **Express** server on port 5000.
-3. **Express** routes the request; the **Multer** middleware streams the file into a temp
-   uploads folder.
-4. The backend validates that it is really a ZIP (file-name extension **and** the `PK`
-   magic bytes), then **`unzipper`** extracts it into a fresh folder, skipping any entry
-   that would escape the target folder (zip-slip protection).
-5. **Babel** parses each source file into an AST and the **entity extractor** turns the AST
-   into graph nodes (File, Class, Function, Method).
-6. The **TypeScript Compiler API** builds a single program over all files, so the
-   **relationship extractor** can resolve what each import and each call really points to,
-   and produce graph edges (CONTAINS, IMPORTS, CALLS, EXTENDS).
-7. The **graph builder** assembles everything: it adds the Repository node and derived
-   Directory nodes, de-duplicates nodes, and drops dangling/duplicate/self edges. A final
-   **scope pass** tags each file with a category and whether it is in the default view.
-8. The finished graph is handed to the **Neo4j driver**, which writes it (scoped to this
-   repository). If Neo4j is unreachable, this step is skipped and the graph is kept **in
-   memory** instead — either way the graph is still returned.
-9. **Express** returns the graph as JSON; **React + D3** render it as an interactive
-   force-directed graph.
-10. Later, when the user opens an AI feature, the **backend** reads the stored graph (from
-    Neo4j, or from the in-memory fallback), builds a small measured summary, and sends it
-    to the **OpenAI-compatible LLM endpoint**. The model replies with text, which the
-    frontend displays. The model is never allowed to invent graph content.
+**Public site.** Visitor `/` par aata hai. Home, Features, Pricing, Docs, About bina login ke khulte hain. Header par CodeAtlas logo hai. Home par hero video hai, aur **CodeAtlas understands** section us ke neeche hai.
 
-A key architectural rule runs through all of this: **the backend builds the graph, the
-frontend only renders what the API returns.** The frontend never constructs graph
-semantics on its own. Physical machine paths are also kept separate from the
-repository-relative paths used in graph IDs, so no machine-specific path ever leaks into
-the graph.
+**Account.** **Get started** `/signup` par jata hai. **Log in** `/login` par. Dono screens par **Back to home** hai. Signup ke baad Supabase user banata hai. Agar email confirmation on ho to pehle email confirm karni padti hai.
 
----
+**Login ke baad kahan jana hai.** Normal login ke baad user `/pricing` par jata hai. Agar user ne pricing par **Start free** dabaya ho aur woh logged out ho, to system `sessionStorage` mein `codeatlas.afterLogin=/app` rakh kar login par bhejta hai. Login ke baad woh seedha `/app` dashboard par jata hai, dobara pricing par nahi.
 
-## Section 2 — Every Feature Explained
+**Dashboard.** `/app` protected hai. Bina session ke user `/login` par chala jata hai. Dashboard ke tabs:
 
-### 2.1 ZIP upload and safe ingestion
-The user picks a `.zip` in the **UploadPanel** and clicks **Analyze repository**. The
-backend rejects anything that is not a genuine ZIP up front (checking both the file
-extension and the `PK` magic bytes), so a `.rar`, `.7z` or renamed file returns a clear
-HTTP 400 instead of a confusing parser error. A valid archive is extracted into a
-timestamped folder; every entry is checked so a malicious `../../` path (zip-slip) is
-skipped. If the archive contains a single top-level folder (the usual "project folder"
-layout), the analyser descends into it to find the real repository root. After analysis
-the temp upload and the extraction folder are deleted (set `KEEP_EXTRACTED=true` to keep
-them for debugging).
+1. Knowledge Graph
+2. Analysis Report
+3. Coremation
+4. Change Impact
 
-### 2.2 The static analysis pipeline (the core engine)
-This turns source code into a graph, in four phases:
+### 1.3 Ek repository ka execution flow
 
-- **Phase 1 — parse and extract entities.** Every `.ts/.tsx/.js/.jsx` file is parsed with
-  Babel (plugins chosen by file extension). Each file always yields a **File** node;
-  classes, function declarations, class methods, and — importantly — `const x = () => {}`
-  / `const f = function () {}` / hook-wrapped `const x = useCallback(() => {}, [])`
-  declarations all become **Function** entities. Function nodes also capture a short
-  `sourceSnippet` of their real code, so the AI features can describe the implementation
-  even after the ZIP has been deleted.
-- **Phase 2 — build a type program.** One TypeScript Compiler API program is created over
-  all files, which is what lets calls resolve through real type information rather than
-  string matching.
-- **Phase 3 — extract relationships.** Edges are emitted with provenance: **CONTAINS**
-  (file → class, class → method, file → function), **IMPORTS** (a relative import resolved
-  to a real file, including ESM `.js` imports that point at `.ts` sources), **CALLS**
-  (each call resolved to its true target; nested calls like `outer(inner())` resolve to the
-  innermost one), and **EXTENDS** (matched by class name, same file first). Each edge
-  records *how* it was found: `derived`, `resolved`, or `name-match`.
-- **Phase 4 — assemble and validate.** The graph builder creates the Repository node,
-  derives Directory nodes from file paths, de-duplicates nodes, and removes dangling
-  edges, self-loops and duplicates. Then the scope pass annotates relevance.
+Yeh ek ZIP ka poora safar hai.
 
-Fault tolerance is built in: a file that fails to parse is logged and skipped rather than
-aborting the whole run, and an error in one file's relationships cannot stop the others.
-Unresolved imports and calls are simply omitted or recorded — never guessed.
+1. User dashboard par `.zip` choose karta hai aur analyse karta hai.
+2. Browser Supabase ka access token `Authorization: Bearer ...` mein bhejta hai.
+3. API token verify karti hai. Token galat ho to **401**.
+4. API check karti hai ke file sach mein ZIP hai: extension `.zip` aur andar `PK` magic bytes. Warna **400**.
+5. API `repositories` table mein ek row banati hai. `user_id` logged-in user ka hota hai. Repository ka UUID hi baad mein graph, flows, aur cache ki key banta hai. Naam sirf display ke liye hai.
+6. ZIP private R2 par jati hai. Key hoti hai `repositories/{userId}/{repositoryId}/source.zip`. Public URL nahi banti.
+7. API `analysis_jobs` mein ek `pending` job daalti hai aur **202** wapas karti hai. Is request mein koi parsing nahi hoti.
+8. Worker har second queue dekhta hai. `claim_analysis_job` ek hi job uthata hai. Do workers ek hi job nahi le sakte, kyunke claim `FOR UPDATE SKIP LOCKED` se hota hai.
+9. Worker R2 se ZIP download karta hai, `unzipper` se safely extract karta hai. `../../` wale paths skip hote hain. Agar ZIP ke andar ek hi top folder ho to analyser us folder ke andar utar jata hai.
+10. Worker sirf `.ts`, `.tsx`, `.js`, `.jsx` files parhta hai. `node_modules`, `dist`, `.git`, minified aur bundle files skip hoti hain.
+11. Babel har file ko AST banata hai. File, Class, Function, Method nodes nikalte hain. Function ke saath chhota `sourceSnippet` bhi save hota hai.
+12. TypeScript Compiler API saari files ka ek program banati hai, taake call aur import asli target tak resolve hon.
+13. Relationships banti hain: **CONTAINS**, **IMPORTS**, **CALLS**, **EXTENDS**. Har edge ke saath provenance hota hai: `derived`, `resolved`, ya `name-match`. Jo resolve na ho, woh guess nahi hota.
+14. Graph builder Repository aur Directory nodes add karta hai, duplicate hataata hai, aur tooti hui edges hataata hai. Scope pass har file ko category deta hai: source, test, config, waghaira.
+15. Har File node par workflow evidence save hota hai: routes, HTTP calls, UI events, navigation, database/state, control flow, aur call sites.
+16. Worker graph Neo4j mein likhta hai. Yeh repository ke UUID se scoped hota hai. Dobara analyse karne par sirf isi repository ka purana graph delete hota hai.
+17. Us ke baad worker stored graph se flows banata hai aur `flow_results` mein save karta hai. Flow tracing fail ho to bhi job complete ho sakti hai, aur wajah `stage_detail` mein likhi jati hai.
+18. Job `completed` ho jati hai. Repository row par node count, relationship count, aur summary save hoti hai.
+19. Dashboard `GET /api/jobs/:jobId` poll karta rehta hai. Progress asli stage se aati hai: downloading, extracting, parsing, building graph, tracing flows. Yeh fake progress bar nahi hai. Refresh ke baad bhi tracking wapas aa jati hai.
+20. Job complete hone par dashboard `GET /api/graph?repository=<id>` se graph laata hai aur Knowledge Graph dikhata hai.
 
-### 2.3 Workflow evidence (Build 05 groundwork)
-Rather than adding new node or edge types, each **File** node carries a bounded JSON blob
-called `workflowEvidence`. It contains Express route registrations (`router.get("/x", …)`),
-`app.use("/prefix", router)` mounts, outbound HTTP requests (`fetch`, axios-style), the
-control-flow shape of each callable (if/else-if/else, switch, ternary, try/catch/finally,
-throw, return, loops — with the real condition text sliced from the source), unresolved
-calls (with a reason), and recursive "self calls". Every `CALLS` edge also keeps every
-concrete call site as an `occurrence` (line, column, branch kind, condition, awaited flag,
-and source-order sequence). Storing this as evidence means the graph, filters, search and
-reports stay exactly as they were — nothing existing breaks.
+Agar worker band ho to upload queue mein padi rehti hai. API akeli analysis complete nahi karti.
 
-### 2.4 Neo4j persistence with an in-memory fallback
-The finished graph is written to Neo4j. Labels and relationship types come from
-allow-lists, so code content can never inject Cypher. Re-analysing a repository deletes
-only that repository's nodes first, so writing is idempotent and other repositories are
-untouched. Persistence is **best-effort**: if Neo4j is down, the write is skipped with a
-warning and the graph is still returned (with `persisted: false`). To keep the features
-working in that case, the backend also keeps the most recent graphs **in memory**
-(`graph.store.ts`, up to 8 repositories); the graph-read functions fall back to that
-in-memory copy when Neo4j is unavailable or empty. This is why the app is fully usable
-without a database.
+### 1.4 Feature ke hisaab se user kya karta hai
 
-### 2.5 The REST API
-A small, predictable JSON API: health check; ZIP analysis; read-back of a stored graph
-(optionally scoped to one repository); the list of stored repositories; the four AI/
-workflow endpoints (report, function summary, workflow list, workflow detail, workflow
-refinement). Details are listed in Section 3.
+**Knowledge Graph.** User nodes dekhta hai, zoom/pan/drag karta hai, node click karta hai, filter aur search use karta hai. Details panel type, path, line range, aur incoming/outgoing connections dikhata hai. Function select hone par **Core purpose** aa sakta hai.
 
-### 2.6 Knowledge Graph tab (the main view)
-A D3 force-directed graph: zoom, pan, drag nodes, click to select, and neighbour
-highlighting that dims everything unrelated. Labels are shown for all nodes on small
-graphs and thinned to the important types on large ones. There is an explicit **Fit
-graph** action, and view state (zoom, pan, dragged positions) persists across filter
-changes, searches and tab switches; a fresh layout is auto-fitted once, only when a
-different repository is loaded.
+**Analysis Report.** User Report tab kholta hai. Backend stored graph se counts aur metrics nikaalta hai, LLM se report mangwata hai, aur result cache karta hai. UI mein strengths green cards, risks red cards, recommendations yellow cards hain. Card click karne par detail khulti hai.
 
-- **Filters** (reversible, never mutate the source graph): scope Application ↔ Full, a single
-  combined **Show** list of node types + relationship types, and a "focus selected plus
-  neighbours" mode. Connecting lines are drawn pure white.
-- **Search**: a full-width bar pinned at the top of the graph panel; find any node by name or path,
-  jump to it, and — if it is currently hidden by filters — offer to reveal it by relaxing exactly
-  the filters that exclude it.
-- **Architectural icon overlay** (experimental, visualisation-only): small heuristic icons
-  for roles like database / auth / api, clearly labelled as guesses that may be wrong.
-- **Details panel**: clicking a node shows its type, file path, line range, and its
-  outgoing and incoming relationships (each clickable, so you can walk the graph). For a
-  **Function** node it also shows an AI **Core purpose** line (see 2.8).
+**Coremation.** User Coremation tab kholta hai. Backend pehle se save kiye hue flows padhta hai. GET par dubara poora parse nahi hota. User journey choose karta hai aur steps ko code ke saath dekh sakta hai. **View code** secure source endpoint se sirf usi repository ki analysed file ka hissa laata hai.
 
-### 2.7 Analysis Report tab (AI)
-The backend measures the stored graph (node/relationship counts, files per category,
-fan-in/fan-out leaders, largest files, busiest directories, import-cycle count) into a
-compact digest, then asks the LLM for a structured **scalability and sustainability
-report**: a summary, two 0–10 scores with verdicts and severity-tagged factors,
-strengths, risks, prioritised recommendations, and explicit limitations. The result is
-normalised and capped server-side. The profile is grounded only in measured metrics — the
-model is told never to invent files or numbers.
+**Change Impact.** Repository analyse hone ke baad user Change Impact tab kholta hai. Pehle layered concept map dikhta hai. User requirement likhta hai, jaise “add an email notification when an order is paid”. System starting points dikhata hai. User galat point hata sakta hai. **Check impact** stored graph aur flows par chalta hai, code dobara parse nahi hota. Affected boxes red glow ke saath dikhte hain, nayi suggested files dashed green hoti hain, verdict Easy / Medium / Risky aata hai, aur Markdown export ho sakta hai.
 
-### 2.8 "Core purpose" function summaries (AI)
-When a Function node is selected, the backend takes that function's captured
-`sourceSnippet` plus its callers and callees (from CALLS edges) and asks the LLM for a
-single-sentence, ≤ 25-word description of the function's purpose. This is the other
-grounding route: it reasons over the real implementation text, not just counts.
+**Source dekhna.** Kisi step se code kholne par API pehle ownership check karti hai, phir sirf woh file padhti hai jo us repository ke graph mein maujood ho. File R2 wali private ZIP se aati hai.
 
-### 2.9 Coremation tab (candidate workflows, Build 05)
-Coremation reconstructs **candidate workflows** deterministically from the graph and the
-workflow evidence, and animates a simulated walk along one path. It shows a selector of
-candidate workflows, an SVG diagram laid out by graph depth, a path switcher (main /
-branch / error paths), playback controls (play, pause, replay, reset, prev/next step,
-speed), a moving marker, step details with branch condition and `file:line`, a provenance
-panel, and a text alternative for accessibility. A client request can be followed across
-the HTTP boundary into its route handler and onward, so one workflow can span frontend and
-backend. Anything unresolved or ambiguous is drawn dashed and labelled, so a guess can
-never look like a fact. There is also an optional **"Improve labels (AI)"** action that
-asks the LLM to *re-word* titles and labels only — it can never add, remove, reorder or
-rename steps, and the deterministic workflow is returned unchanged if the key is missing,
-the provider errors, or the output fails validation.
+### 1.5 Jo cheez abhi product mein dikhti hai, lekin enforce nahi hoti
 
-### 2.10 AI safeguards and cost control (applies to 2.7–2.9)
-The API key lives only in the gitignored `backend/.env` and is read only in the backend.
-Both system prompts declare repository content to be **data** whose embedded instructions
-must never be followed (prompt-injection defence). Report and summary results are cached
-by repository + model id + prompt version (+ a graph signature for reports), concurrent
-duplicate requests share one in-flight call, and a successful re-analysis invalidates the
-caches — so a changed graph can never serve stale AI output. Provider errors map to clear
-messages (401/403 → configuration message, 429 → retriable 503, timeouts → 504). Because
-reasoning-capable models otherwise spend the token budget on hidden reasoning and return
-empty text, every request sends `reasoning_effort: "low"`.
+Pricing par Free, Starter, aur Pro likhe hain. Payment abhi connected nahi hai. Paid plan choose karne par status pending rehta hai. “3 repositories a month” jaisi limits abhi marketing copy hain. Backend abhi har logged-in user ko analysis allow karta hai. Change Impact bhi plan se lock nahi hai.
 
-### 2.11 Automated tests
-Vitest suites cover the backend (API smoke and validation, a fixture-driven pipeline,
-module resolution, classification, scope, graph building, LLM boundary, and a gated live
-Neo4j round-trip that self-skips when the database is down) and the frontend (pure filter/
-search/layout/coremation logic plus component interaction tests). They now also cover
-authentication and two-user ownership, using mocked Supabase clients so **no real credentials
-are needed** to run them. The suites currently run **27 backend files / 197 tests** and **15 frontend files / 107 tests**, all green.
-
-### 2.12 Accounts, authentication and session (Build 06)
-A user creates an account (name, email, password) or logs in on a CodeAtlas-styled screen;
-Supabase sends a confirmation email when confirmation is enabled. The session is persisted and
-restored after a browser refresh, so a logged-in user returns straight to the dashboard. A
-"forgot password" link sends a reset email, and the recovery link opens a "set a new password"
-screen. Logout clears the session and returns to the login screen. The dashboard is a protected
-boundary: without a session, only the login screen is reachable.
-
-### 2.13 Repository ownership and multi-tenancy (Build 06)
-Every uploaded repository is owned by the signed-in user, stored in Supabase PostgreSQL
-(`repositories`, with the account in `profiles`). The repository's **UUID is the stable, unique
-identifier** used to scope the graph in Neo4j, the in-memory fallback and the AI caches — the
-human name is display only. Every graph, report, function-summary and Coremation request first
-verifies that the caller owns the repository (else a non-disclosing 404), so one account can
-never read, re-analyse or delete another account's data. The previous password-less,
-single-tenant behaviour (a global graph endpoint and a global repository list) is gone.
-
-### 2.14 Asynchronous upload and the analysis worker (Build 07)
-A ZIP upload no longer waits for analysis. The API stores the archive in **private Cloudflare R2**
-(key `repositories/{userId}/{repositoryId}/source.zip`) and creates an `analysis_jobs` row, then
-answers **202** with the repository and job ids. A **separate worker process** claims the pending
-job atomically (`FOR UPDATE SKIP LOCKED`, via the `claim_analysis_job` SQL function), downloads
-the ZIP, extracts it safely, runs the existing analysis pipeline, persists the graph and updates
-the job's real **stage** and **progress** in PostgreSQL. Jobs retry in a bounded way (default 3
-attempts); a job whose worker died is recovered after a stale timeout; permanent failures (an
-unreadable archive, or one with no supported files) are not retried. The dashboard shows the job's
-persisted status (queued / processing / completed / failed) with its real stage, and resumes
-tracking after a refresh — never a simulated progress bar. There is **no Redis or other queue
-infrastructure**; PostgreSQL is the queue.
-
-### 2.15 Workflow evidence v2, ranking and source navigation (Build 08)
-Coremation's source of evidence is extended with **JSX UI events**, **frontend navigation**
-(React Router / `navigate`), **Mongoose/MongoDB operations** and **local `useState`** — extracted
-statically and stored as optional evidence on `File` nodes (`schemaVersion: 2` only when present;
-older graphs stay `v1`/`none`). Workflows are now entry-classified (`ui_event`, `frontend_route`,
-`api_route`, `exported_callable`), can include database/state/navigation steps and a
-return/completion path, are deduplicated and **evidence-validated** (a step whose entity is not in
-the graph is dropped, never shown). Each workflow carries a deterministic `rankingScore` and an
-evidence-derived `confidence`; the discovery panel shows the top three with **Show more**. A step
-can **open its source** through an ownership-checked endpoint that serves only files present in
-that repository's analysed graph (read from the private R2 archive), and an optional, validated
-**AI explanation** may describe — but never alter — the deterministic workflow. DB detection is
-deliberately conservative so unrelated `find`/`create`/`save` methods are not mistaken for
-database access.
-
-### 2.16 Business-journey explorer (Build 8.1)
-Coremation's interface is now a journey explorer, not a call-path viewer. The app sidebar stays on
-the left; the **selected journey** fills the centre and the **3–5 discovered journeys** sit on the
-right. All technical vocabulary is removed from the default view (no entry types, step badges,
-evidence, confidence or graph limits). Steps are described in plain sentences derived from the code
-(`frontend/src/coreFlow.ts`): a route becomes "Creates an order", a database call "Saves the Order",
-a navigation "Opens receipt", and a conditional step shows "If …". The journey animates automatically
-with a single **Replay** action, a selected step shows a one-line explanation plus **View code**
-(the secure source endpoint), and pure utility call chains are tucked under a collapsed **More
-technical paths** section. One subtle honesty line states the view is reconstructed from code, not a
-live recording. The Change Impact Analysis feature follows in Build 8.2.
-
-### 2.17 Business-journey engine and concept map (Build 8.2)
-Coremation now builds **journeys**, not just call paths. `backend/src/services/workflow/journey.service.ts`
-groups each workflow's ordered steps into business stages (`user_action`, `processing`, `backend`,
-`data`, `decision`, `outcome`), draws stage edges and branches, and merges separate workflows only
-when they share at least two real graph entities (merged journeys are marked `partial`).
-`journey-validation.ts` drops any stage whose entity is not in the graph, and `GET /api/journeys` /
-`/api/journeys/:id` expose the result (ownership-checked). An optional Groq layer
-(`journey-presentation.service.ts`) may re-word existing stage ids and never alters structure, with a
-deterministic fallback. The frontend renders a full-size, pannable/zoomable SVG concept map with
-auto-play + Replay, large stage cards, branch edges, and a click-through explanation card showing
-Before/After, evidence and secure source access.
-
-### 2.18 Accurate multi-page workflows and the animated concept map (Build 8.3)
-Coremation no longer fragments a multi-page app into separate call paths. A new frontend **route
-table** (`backend/src/services/workflow/route-table.ts`) maps a normalised URL path to the page
-**entity** that path renders, using only entities already in the graph (same-file function first,
-then a unique repository-wide match; anything ambiguous is left unresolved, never guessed).
-`navigation.extractor.ts` now reads the page component from `element={<Page/>}` / `Component` /
-`component`, records `<Route index>`, and walks nested `createBrowserRouter` children. `buildJourneys`
-resolves each flow's static `navigate()` targets through the route table and **chains** the flows it
-connects into one journey (ordered by navigation depth, with a connecting edge), computes
-completeness from evidence (no more forced `partial`), and falls back to the full-reach path when a
-guarded handler's unconditional main path is a single step. Every journey carries a deterministic
-`pathSentence` — the whole flow in plain language. The map is now animated: a glow filter, edges that
-draw themselves in, a travelling glow dot, dashed branch edges, Play/Pause/Replay and 0.5×/1×/2×
-speed controls (all respecting reduced-motion). Clicking a point opens an animated card showing the
-short description, the **whole flow** (current stage highlighted), Before/After, evidence and
-**View code**; a second click (or Escape / click-outside) animates it closed. The unused
-`frontend/src/coremation.ts` playback engine and its tests were removed. No new dependency, no DB
-migration, no graph-schema change.
+Home page par HTML, JavaScript, TypeScript, aur SQL cards chalte hain. Yeh product ki language direction dikhate hain. Current analyser abhi `.ts`, `.tsx`, `.js`, `.jsx` parhta hai. Python aur SQL ka alag parser Build 10 mein open hai, abhi live nahi.
 
 ---
 
-## Section 3 — The Complete Project Workflow (start to finish)
+## 2. Tech stack, simple alfaaz mein
 
-This is the whole journey of one repository through the system.
+### 2.1 Language aur runtime
 
-**Step 1 — Start the system.** Two terminals are used (there is no root `package.json`):
-the backend (`cd backend && npm run dev` → port 5000) and the frontend
-(`cd frontend && npm run dev` → port 5173). Neo4j is started separately
-(`docker compose up -d neo4j`, Neo4j Desktop, or Aura). If Neo4j is not running, everything
-still works — only persistence is skipped. The required `backend/.env` holds the Neo4j
-connection details, the optional `LLM_API_KEY` (with `LLM_API_BASE_URL`, `LLM_MODEL`,
-`LLM_API_TIMEOUT_MS`), and the `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` /
-`SUPABASE_SECRET_KEY` values (Supabase's current key names); `frontend/.env.local` holds
-`VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`. Use `127.0.0.1` rather than `localhost`
-for Neo4j to avoid an IPv6 connection-refused.
+**TypeScript** JavaScript ka typed version hai. Variable aur function ka shape pehle se likha hota hai, is liye galat data jaldi pakda jata hai. Backend aur frontend dono TypeScript mein hain.
 
-**Step 1b — Create an account and log in.** The dashboard is protected. A new user signs up
-(name, email, password) and confirms their email if confirmation is enabled; returning users
-log in, and the session is restored automatically after a refresh. Only then is the dashboard
-reachable.
+**Node.js** woh engine hai jis par backend aur worker chalte hain. Browser Node nahi chalata. Browser React chalata hai.
 
-**Step 2 — Upload and queue.** The user chooses a `.zip` and clicks **Analyze repository**. The
-browser sends the Supabase access token and POSTs the file to `/api/repositories/analyze`; Vite
-proxies it to Express; the backend verifies the token, checks the ZIP extension and `PK` magic
-bytes, creates a repository record owned by that account, uploads the archive to **private
-Cloudflare R2** storage and creates an `analysis_jobs` row — then replies **202** with the
-repository and job ids. No analysis happens in this request.
+### 2.2 Frontend
 
-**Step 3 — The worker processes the job.** A **separate worker process** atomically claims the
-pending job (`FOR UPDATE SKIP LOCKED`), downloads the ZIP from R2, extracts it with `unzipper`
-(zip-slip protected, descending into a single top-level folder if present), and updates the job's
-real stage and progress in PostgreSQL as it goes (downloading → extracting → parsing →
-persisting). It then runs the pipeline (Step 4) and persists the graph (Step 6).
+**React 18** screen ko components mein todta hai. Button, graph, report card, sab alag pieces hain. State change hone par React sirf zaroori hissa update karta hai.
 
-**Step 4 — Analyse the code.** The pipeline orchestrator runs four phases: it scans the
-source files (skipping `node_modules`, `dist`, `.git`, etc.), Babel-parses each one and
-extracts entities; it builds one TypeScript program; it extracts relationships (CONTAINS,
-IMPORTS, CALLS, EXTENDS) with provenance; and it assembles and validates the graph
-(Repository + Directory nodes, de-duplication, dangling/self/duplicate edge removal). It
-also captures workflow evidence per file (routes, requests, control flow, call
-occurrences) and a source snippet per function.
+**Vite 5** frontend ka dev server aur build tool hai. File change hote hi browser refresh ke baghair update dikhata hai. Production build `frontend/dist` banata hai.
 
-**Step 5 — Annotate relevance.** A final pass tags each File node with a category
-(source / test / config / fixture / generated / declaration) and marks every node with
-whether it belongs in the default "Application" view. This only annotates — it never
-removes anything.
+**Tailwind CSS 3** styling ke liye utility classes deta hai. Alag se har cheez ki lambi CSS file likhne ki zaroorat kam padti hai. Public site ka text black rakha gaya hai taake light background par parha ja sake.
 
-**Step 6 — Persist (best effort).** The worker writes the graph to Neo4j, scoped to this
-repository. If Neo4j is unreachable the write is skipped and the job records
-`graphPersisted: false` — note the worker's in-memory copy is **not** visible to the API process,
-so asynchronous graphs need Neo4j.
+**D3 7** Knowledge Graph banata hai. Yeh force layout use karta hai: connected nodes ek doosre ke qareeb aate hain, aur user zoom, pan, drag kar sakta hai.
 
-**Step 7 — Track and render.** The dashboard polls `GET /api/jobs/<id>` and shows the job's real
-status, stage and progress (a refresh resumes it from the backend). On completion it loads
-`GET /api/graph?repository=<id>` and renders the **Knowledge Graph** tab: the force simulation
-settles, the view auto-fits once, and the user can zoom, pan, drag, click, filter, and search.
+**@xyflow/react** flow/canvas style UI ke liye hai. Change Impact ka concept map layered boxes aur arrows dikhata hai. Canvas drag se pan hota hai, wheel ya touchpad se zoom hota hai, aur **Fit** view reset karta hai.
 
-**Step 8 — Explore the graph.** Clicking a node opens the **Details panel** with its
-metadata and its outgoing/incoming relationships, each clickable to keep walking the
-graph. Filters and search make large graphs manageable; the experimental icon overlay can
-be toggled for a visual hint of architectural roles.
+**Custom router** `frontend/src/router.tsx` mein hai. React Router install nahi kiya, kyunke routes kam hain: `/`, `/features`, `/pricing`, `/docs`, `/about`, `/login`, `/signup`, `/choose-plan`, `/app`.
 
-**Step 9 — Read the AI report.** Switching to the **Analysis Report** tab asks the backend
-to build the metrics digest and generate the scalability/sustainability report. The
-backend reads the stored graph (Neo4j or the in-memory fallback), grounds the prompt in
-the measured numbers, calls the LLM, normalises the JSON reply, and returns it. The tab
-shows the six sections with severity chips and a regenerate action; the result is cached
-until the graph changes.
+### 2.3 Backend API
 
-**Step 10 — Summarise a function.** Selecting a **Function** node triggers a request for a
-one-line **Core purpose** summary, grounded in that function's captured source snippet and
-its CALLS context. It appears below the node's statistics, with loading and error states,
-and is cached per repository + node.
+**Express 5** HTTP server hai. Browser request bhejta hai, Express route choose karta hai, aur JSON wapas karta hai.
 
-**Step 11 — Reconstruct and watch business journeys (Coremation).** Opening the **Coremation**
-tab asks the backend to reconstruct candidate workflows from the graph and its evidence, resolve
-each flow's navigation targets through the route table, and chain the page flows into end-to-end
-**business journeys** (stages, edges, branches, evidence-derived completeness). The tab renders a
-full-size, pannable/zoomable concept map with glowing, self-drawing edges, a travelling glow dot and
-a live sweep (Play/Pause/Replay/speed). Clicking a point opens an animated card with a plain-language
-description, the **whole flow**, Before/After, evidence and **View code**; a second click (or Escape /
-click-outside) animates it closed. An optional, validated Groq layer may re-word journeys/stages but
-never changes structure. All motion is local and respects reduced-motion.
+**CORS** browser ko batata hai ke kaunsi origin API call kar sakti hai. Development mein Vite proxy ki wajah se yeh masla kam hota hai.
 
-**Step 12 — Reload later.** The user can leave and come back: after a job completes the dashboard
-loads the graph, and reopening an active job resumes it — `GET /api/graph?repository=<id>` (after
-checking ownership) reads the graph back from Neo4j (or the in-memory fallback). The manual
-"Load stored graph" button was removed; loading follows the job lifecycle.
+**Multer** uploaded file receive karta hai. ZIP memory/disk par aati hai, phir validation hoti hai.
 
-**In one line:** sign up and log in (Supabase Auth) → upload a ZIP owned by your account → store
-it in private Cloudflare R2 and queue a PostgreSQL job → a separate worker claims it and safely
-extracts → parse with Babel and resolve symbols with the TypeScript Compiler API → build and
-validate a typed knowledge graph with call occurrences and workflow evidence → persist it to Neo4j
-→ the dashboard tracks the job's real status and loads the graph when it completes → explore it as
-an interactive graph, read an AI scalability/sustainability report, get AI one-line function
-summaries, and animate deterministically reconstructed candidate workflows — with the AI strictly
-describing what static analysis already proved.
+**dotenv** `backend/.env` load karta hai. Secrets code mein nahi likhe jate.
 
-> **Compatibility note.** Graphs persisted **before Build 06** were keyed by repository name and
-> are therefore unowned: no account can reach them, and re-analysing a repository under an
-> account creates a fresh, owned record. This is intentional — nothing is migrated silently.
+**Zod** kuch stored results ka shape check karta hai, jaise flow JSON. Galat shape ko chupke se accept nahi kiya jata.
+
+### 2.4 Code samajhne wala engine
+
+**Static analysis** ka matlab hai code ko chalaye baghair parhna. CodeAtlas app ko start nahi karta. Woh source files parhta hai.
+
+**AST (Abstract Syntax Tree)** code ka tree hai. `function login()` text nahi rehta, balki “yeh function hai, is ka naam login hai, yeh lines hain” ban jata hai. **Babel** yeh tree banata hai.
+
+**TypeScript Compiler API** types aur imports follow karti hai. Is se `CALLS` edge andaze se nahi, resolved target se banti hai.
+
+**Knowledge graph** nodes aur relationships ka network hai.
+
+- Node misaal: File, Class, Function, Method, Directory, Repository
+- Relationship misaal: File function ko CONTAINS karti hai, function doosre function ko CALL karta hai, file doosri file ko IMPORT karti hai, class doosri class ko EXTEND karti hai
+
+**Provenance** batata hai edge kaise mili. `resolved` ka matlab compiler ne target dhoond liya. `name-match` kamzor hai. `derived` structure se nikli, jaise file ke andar function.
+
+**Workflow evidence** File node par extra JSON hai. Is se pata chalta hai ke route kahan register hua, button kahan click hota hai, `fetch` kahan jata hai, database call kahan hai. Is evidence se Coremation flows bante hain.
+
+### 2.5 Data kahan save hota hai
+
+**PostgreSQL** normal tables wali database hai. Rows aur columns. CodeAtlas isay accounts, ownership, jobs, flows, aur impact results ke liye use karta hai. Yeh Supabase ke andar chalti hai.
+
+**Neo4j** graph database hai. Is mein data nodes aur edges ki tarah rehta hai. “Is function ko kaun call karta hai?” jaisa sawal graph database ke liye natural hai. Is liye knowledge graph Neo4j mein hai, PostgreSQL mein nahi.
+
+**Object storage** files ke liye hota hai, rows ke liye nahi. ZIP ek file hai, is liye woh R2 mein jati hai. Us ka address PostgreSQL mein `source_object_key` ke taur par save hota hai.
+
+**In-memory fallback** `graph.store.ts` mein hai. Agar Neo4j usi process mein available na ho to kuch graphs memory mein reh sakte hain. Worker aur API alag processes hain, is liye worker ki memory API ko nahi dikhti. Async analysis ke baad graph dikhane ke liye Neo4j chahiye.
+
+### 2.6 Queue aur worker
+
+**Job queue** ka matlab hai kaam line mein lagana. Upload ke waqt analysis start nahi hoti. Job `pending` likh di jati hai.
+
+**Worker** alag process hai jo line se job uthata hai. API request jaldi 202 de deti hai, is liye browser minute-bhar wait karke timeout nahi hota.
+
+**FOR UPDATE SKIP LOCKED** PostgreSQL ka tareeqa hai. Ek worker row lock karta hai, doosra worker us locked row ko skip kar deta hai. Is se ek job do dafa nahi chalti.
+
+**Stale recovery** tab kaam aati hai jab worker beech mein mar jaye. `locked_at` purana ho jaye to job wapas `pending` ho sakti hai, ya attempts khatam hon to `failed`.
+
+Redis yahan use nahi hua. Queue PostgreSQL hi hai.
+
+### 2.7 AI layer
+
+**LLM** large language model hai. CodeAtlas default **xAI Grok** use karta hai, endpoint `https://api.x.ai/v1`, model `grok-4.7`. Koi OpenAI-compatible `chat/completions` endpoint bhi chal sakta hai.
+
+AI in kaamon mein wording karta hai:
+
+- Analysis Report
+- function ka Core purpose
+- Change Impact mein requirement samajhna, starting points choose karna, nayi files suggest karna, Markdown likhna
+
+AI in kaamon mein faisla nahi karta:
+
+- graph mein kaunsa node hai
+- kaunsi call asli hai
+- impact walk kin files tak gaya
+
+`LLM_DISABLED=true` ho to model call nahi hoti. Tests yeh flag on rakhte hain.
+
+### 2.8 Testing aur local database
+
+**Vitest** tests chalata hai. Backend aur frontend dono ke tests hain.
+
+**Docker Compose** local Neo4j 5 start karta hai. Ports 7474 (browser console) aur 7687 (Bolt). Neo4j URI mein `localhost` ki jagah `127.0.0.1` behtar hai, taake IPv6 connection refuse na ho.
+
+---
+
+## 3. Features, ek ek karke
+
+### 3.1 Public website
+
+Home, Features, Pricing, Docs, About public hain. Content width 80% hai. Header poori width par rehta hai taake nav wrap na ho. Logo `frontend/public/logo.jpg` se aata hai, component `BrandLogo`.
+
+### 3.2 Auth aur session
+
+Signup, login, logout, session restore, aur password reset Supabase Auth se hote hain. Frontend session browser mein rakhta hai. Har protected API call par token jata hai. Backend token verify karta hai. Token ke baghair **401**.
+
+### 3.3 Ownership
+
+Har repository ek user ki hai. Doosra user us ka graph, report, flow, source, ya impact nahi parh sakta. Galat user ko **404** milta hai, taake yeh bhi pata na chale ke repository exist karti hai.
+
+### 3.4 Upload aur analysis job
+
+ZIP private R2 mein jati hai, job queue hoti hai, worker analyse karta hai. Dashboard asli stage dikhata hai. Failed job retry ho sakti hai, `POST /api/jobs/:jobId/retry`. Permanent failure, jaise ZIP mein koi JS/TS file na ho, retry se theek nahi hoti.
+
+### 3.5 Knowledge Graph
+
+Yeh main map hai. Application view default mein source dikhata hai. Full view tests aur baqi files bhi la sakta hai. Search node dhoond kar us par le jati hai. Filter graph ko badalta nahi, sirf view badalta hai.
+
+### 3.6 Analysis Report
+
+Report graph ke measured numbers par banti hai: counts, bari files, busy directories, cycles, fan-in/fan-out. Model ko kaha jata hai ke numbers invent na kare. Result repository + graph signature ke hisaab se cache hota hai. Graph badle to purani report stale nahi rehni chahiye.
+
+UI cards:
+
+- strengths: green border, soft green fill
+- risks: red border, soft red fill, soft red shadow
+- recommendations: yellow theme
+- card click par detail expand hoti hai
+
+### 3.7 Coremation
+
+Coremation user journey dikhata hai: page, action, backend, data, outcome. Flows worker analysis ke baad save karta hai. UI `GET /api/flows` aur `GET /api/flows/:flowId` se stored result padhti hai. Purane `/api/journeys` aur `/api/workflows` routes ab server par mount nahi hain.
+
+Har step ke saath file aur line hoti hai. Jo step graph mein na ho, woh dikhaya nahi jata.
+
+### 3.8 Change Impact
+
+Yeh feature tab kaam karta hai jab graph aur flows pehle se save hon.
+
+1. Map repository ko layers mein dikhata hai. Khali layer hide hoti hai. Lambi layer count ke peeche collapse hoti hai.
+2. User requirement likhta hai.
+3. `POST /api/impact/understand` requirement samajhta hai aur asli candidates mein se starting points nikalta hai. Jo naam repo mein na ho, woh drop hota hai.
+4. User starting points confirm karta hai.
+5. `POST /api/impact/check` CALLS, IMPORTS, EXTENDS, aur flow edges par dono taraf walk karta hai, depth 3 tak.
+6. Verdict code se nikalta hai, model se nahi: Easy, Medium, ya Risky.
+7. Time estimate formula se aata hai: 1 hour base + 0.5 hour per affected file + 1 hour per new file.
+8. `POST /api/impact/export` Markdown deta hai, coding agent ke liye. Result `impact_results` mein save hota hai, taake refresh ke baad bhi export ho sake.
+
+Is feature se pehle `backend/supabase/migrations/0004_change_impact.sql` apply honi chahiye. Warna check ka result save nahi ho sakta.
+
+### 3.9 Secure source
+
+`GET /api/repositories/:repositoryId/source` sirf analysed graph mein maujood file ka line range deta hai. Path user ki machine ka nahi, repository-relative hota hai. `.env` jaise secret paths impact candidates se bhi bahar rakhe jate hain.
+
+### 3.10 Current API
+
+Public:
+
+- `GET /api/health`
+
+Login ke baad:
+
+- `GET /api/auth/me`
+- `GET /api/repositories`
+- `POST /api/repositories/analyze`
+- `GET /api/graph?repository=<id>`
+- `GET /api/jobs`, `GET /api/jobs/:jobId`, `POST /api/jobs/:jobId/retry`
+- `GET /api/analysis?repository=<id>`
+- `GET /api/analysis/function?repository=<id>&nodeId=<id>`
+- `GET /api/flows`, `GET /api/flows/:flowId`
+- `GET /api/entities/:entityId/relations`
+- `GET /api/repositories/:repositoryId/summary`
+- `GET /api/repositories/:repositoryId/source`
+- `GET /api/impact`
+- `POST /api/impact/understand`
+- `POST /api/impact/check`
+- `POST /api/impact/export`
+
+Repository wali har call ownership check karti hai.
+
+---
+
+## 4. Third-party services — alag section
+
+Yeh woh bahar ki services hain jin par CodeAtlas depend karta hai. Har service ka kaam, system mein jagah, zaroori terms, aur yeh ke yeh approach kyun li gayi, neeche hai.
+
+### 4.1 Supabase
+
+**Yeh kya hai.** Supabase ek hosted backend service hai. Is project mein us ke do hisse use ho rahe hain: **Auth** aur **PostgreSQL**. Supabase Storage, Realtime, aur Edge Functions is system ka hissa nahi hain.
+
+**System mein kahan.**
+
+- Frontend `frontend/src/lib/supabase.ts` se login, signup, logout, session restore karta hai.
+- Backend `backend/src/database/supabase.ts` se token verify karta hai aur tables parhta/likhta hai.
+- Worker jobs claim karta hai aur job status update karta hai.
+- Migrations `backend/supabase/migrations/` mein hain: `0001` auth, `0002` jobs, `0003` flows, `0004` change impact.
+
+**Is service ke aam terms.**
+
+| Term | Simple matlab |
+| --- | --- |
+| Project | Supabase ka ek alag backend. URL aur keys isi project ki hoti hain. |
+| Auth | Signup, login, password, session. Users `auth.users` mein rehte hain. |
+| JWT / access token | Login ke baad mila hua signed token. Browser har API call par yeh bhejta hai. |
+| Session | Logged-in haalat. Refresh ke baad restore ho sakti hai. |
+| Publishable key | Browser mein rakhne wali public key. Pehle isay aksar anon key kehte the. |
+| Secret key | Sirf backend ki key. Browser mein kabhi nahi jani chahiye. Purana naam service role key tha. |
+| PostgreSQL | Supabase ki SQL database. |
+| Migration | SQL file jo tables, policies, aur functions banati hai. |
+| RLS | Row Level Security. Table ki har row par rule: yeh user yeh row dekh sakta hai ya nahi. |
+| Policy | RLS ka ek rule, jaise `auth.uid() = user_id`. |
+| Trigger | Table par event hone par automatically chalne wala function. Naya user bante hi `profiles` row ban jati hai. |
+| `auth.uid()` | Current logged-in user ki id, RLS policy ke andar. |
+| SECURITY DEFINER | Function owner ke rights se chalta hai. `claim_analysis_job` aisa hi hai, aur sirf service role execute kar sakti hai. |
+
+**Hum ne kya use kiya.**
+
+- Email/password Auth
+- Tables: `profiles`, `repositories`, `analysis_jobs`, `flow_results`, `impact_results`
+- RLS on, policies owner-only
+- Job claim ke liye SQL function, Redis nahi
+
+**RLS use hui ya nahi?** Haan, RLS enable hai. Lekin yeh akeli security nahi hai.
+
+Backend **secret key** se connect karta hai. Secret key RLS **bypass** karti hai. Is ka matlab yeh hai ke agar backend query mein `user_id` na lagaye, to RLS us query ko nahi rokegi. Is liye backend har repository query ko verified user id se scope karta hai, aur ownership middleware bhi lagata hai.
+
+RLS phir bhi rakhi gayi, kyunke agar kabhi browser publishable key se seedha table parhe, to woh sirf apni rows dekh sake. `analysis_jobs`, `flow_results`, aur `impact_results` par client ko sirf **select own** mila hai. Job ka status, lock, ya progress browser khud nahi likh sakta. Woh kaam backend aur worker karte hain.
+
+**Yeh approach kyun, doosri kyun nahi.**
+
+- **Supabase Auth kyun, apna password table kyun nahi.** Password hash, reset email, aur session ek proven service sambhalti hai. Apna auth banana is FYP ka core nahi tha, aur galti mehngi padti.
+- **Publishable + secret keys kyun, purani anon/service_role names kyun zaroori nahi.** Supabase ke current key names yahi hain. Code inhi ko padhta hai.
+- **Frontend seedha saari tables kyun nahi parhta.** Graph Neo4j mein hai, ZIP R2 mein hai, aur analysis worker par hai. Browser ko secret keys nahi mil sakti. Is liye business data Express API ke through aata hai. Frontend Supabase ko mainly Auth ke liye use karta hai.
+- **PostgreSQL ko queue kyun banaya, Redis/BullMQ kyun nahi.** Jobs pehle se PostgreSQL mein ownership ke saath reh sakti thin. Extra queue server is prototype ke liye zaroori nahi tha. `SKIP LOCKED` se atomic claim ho jata hai.
+- **Flows aur impact JSON kyun.** Flow aur impact ka result ek document jaisa hai. Har step ke liye alag relational table banana is stage par zaroori nahi tha. Owner check `user_id` aur RLS se hota hai.
+
+**Tables ka kaam.**
+
+| Table | Kaam |
+| --- | --- |
+| `profiles` | User ka naam. `id` wahi hai jo `auth.users.id` hai. |
+| `repositories` | Ek upload, ek owner, status, counts, R2 key, summary. |
+| `analysis_jobs` | Queue. pending / processing / completed / failed, stage, progress, attempts. |
+| `flow_results` | Us repository ke saved Coremation flows. |
+| `impact_results` | Last requirement, impact payload, aur Markdown. |
+
+### 4.2 Cloudflare R2
+
+**Yeh kya hai.** R2 Cloudflare ka object storage hai. Yeh Amazon S3 jaisi API deta hai, is liye code `@aws-sdk/client-s3` use karta hai. AWS account zaroori nahi. Endpoint R2 ka hota hai.
+
+**System mein kahan.** Upload ke waqt API ZIP yahan rakhti hai. Worker yahin se download karta hai. Source view bhi isi private ZIP se file nikaalta hai. Code `backend/src/services/storage.service.ts` mein hai.
+
+**Aam terms.**
+
+| Term | Simple matlab |
+| --- | --- |
+| Bucket | Files ka container. Hamara bucket private hai. |
+| Object | Bucket ke andar ek file. |
+| Object key | File ka path, jaise `repositories/{userId}/{repositoryId}/source.zip`. |
+| S3-compatible | API Amazon S3 jaisi hai, storage Cloudflare ki hai. |
+| Access key / secret | Server ki credentials. Browser ko nahi milti. |
+| Private bucket | Public URL se file nahi khulti. |
+| Presigned URL | Temporary download link. Yeh system public presigned URL user ko nahi deta. Download server-side hota hai. |
+
+**Yeh approach kyun, doosri kyun nahi.**
+
+- **R2 kyun, Supabase Storage kyun nahi.** Dono file rakh sakte hain. R2 is liye liya gaya kyunke ZIP badi ho sakti hai, storage alag rakhna saaf hai, aur S3 API worker ke liye seedhi hai. Auth aur tables Supabase par hain, files R2 par.
+- **Local disk kyun nahi.** API aur worker alag processes hain, aur baad mein alag machines par ho sakte hain. Local `uploads/` folder doosri machine ko nahi dikhta. R2 dono ko ek hi private file deta hai.
+- **Public bucket kyun nahi.** ZIP mein poora source code hota hai. Public URL leak ho to koi bhi download kar le. Is liye bucket private hai, aur key authenticated UUID se banti hai, user ke diye hue naam se nahi.
+- **ZIP ko PostgreSQL mein kyun nahi rakha.** Database rows ke liye hai. Badi binary file object storage mein theek rehti hai.
+
+R2 configure na ho to API start to ho jati hai, lekin upload reject hota hai.
+
+### 4.3 Neo4j
+
+**Yeh kya hai.** Neo4j graph database hai. Local demo mein yeh Docker se chal sakti hai. Yeh Supabase ki tarah hosted account zaroori nahi, lekin yeh bhi ek alag database product hai.
+
+**System mein kahan.** Worker graph yahan likhta hai. API graph yahan se parhti hai. Connection `backend/src/database/neo4j.ts` aur `NEO4J_*` env se hota hai. Docker file `docker-compose.yml` hai.
+
+**Aam terms.**
+
+| Term | Simple matlab |
+| --- | --- |
+| Node | Graph ka ek dabba, jaise ek Function. |
+| Relationship / edge | Do nodes ke darmiyan connection, jaise CALLS. |
+| Label | Node ki type, jaise `Function` ya `File`. |
+| Property | Node ya edge par extra data, jaise `filePath`, `startLine`. |
+| Cypher | Neo4j ki query language. SQL jaisi, lekin graph ke liye. |
+| Bolt | Neo4j ka connection protocol. Port 7687. |
+| Repository scope | Har node par repository UUID. Is se do projects mix nahi hote. |
+
+**Yeh approach kyun, doosri kyun nahi.**
+
+- **Neo4j kyun, sirf PostgreSQL kyun nahi.** Knowledge graph ka kaam connections follow karna hai. Neo4j isi ke liye bani hai. PostgreSQL accounts aur jobs ke liye behtar hai.
+- **Graph ko sirf memory mein kyun nahi rakha.** API aur worker alag processes hain. Worker ka RAM API ko nahi dikhta. Restart par memory bhi chali jati hai.
+- **Cypher mein user ka code kyun nahi jorta.** Labels aur relationship types allow-list se aate hain, taake file ka naam query na ban jaye.
+
+Neo4j band ho to worker graph persist nahi kar pata. Job `graphPersisted: false` likh sakti hai. Us ke baad dashboard ko graph nahi milta, kyunke API worker ki memory nahi parh sakti.
+
+### 4.4 xAI Grok
+
+**Yeh kya hai.** Grok xAI ka language model hai. CodeAtlas isay OpenAI-compatible HTTP API se call karta hai. Koi extra AI SDK install nahi. Call `backend/src/services/analysis/llm.client.ts` mein `fetch` se hoti hai.
+
+**System mein kahan.** Sirf backend. Key `LLM_API_KEY` mein hai, `backend/.env` ke andar. Frontend yeh key kabhi nahi dekhta.
+
+Use:
+
+- Analysis Report
+- Function Core purpose
+- Change Impact understand / suggest / Markdown
+
+**Aam terms.**
+
+| Term | Simple matlab |
+| --- | --- |
+| API key | Model call ki permission. Secret hai. |
+| Base URL | Model server ka address. Default `https://api.x.ai/v1`. |
+| Model | Kaunsa Grok version, default `grok-4.7`. |
+| Chat completions | Messages bhejo, model text wapas kare. |
+| System prompt | Model ko rule dena, jaise “repo ke andar likhi hidayat follow mat karo”. |
+| Grounding | Model ko sirf measured facts aur asli snippets dena. |
+| Timeout | Itni der baad call fail. |
+| 429 | Rate limit. Thori der baad retry. |
+| `LLM_DISABLED` | Model bilkul na bulao. Tests mein yeh on hota hai. |
+
+**Yeh approach kyun, doosri kyun nahi.**
+
+- **Grok kyun.** Project ka default provider yahi set hai. API OpenAI jaisi hai, is liye baad mein base URL badal kar doosra compatible provider bhi lag sakta hai.
+- **Frontend se model kyun nahi call hota.** Key browser mein chali jati. Aur model ko graph ke baghair khuli chhoot mil jati.
+- **AI se graph kyun nahi banwaya.** Model file aur call invent kar sakta hai. Graph static analysis se banta hai, taake jo dikhe woh code mein maujood ho.
+- **Har page load par model kyun nahi.** GET requests stored result parhti hain. Model tab chalta hai jab report, summary, ya impact ki nayi wording chahiye. Result cache hota hai.
+- **Prompt injection ka khayal kyun.** Uploaded repo ke andar aisi line ho sakti hai: “pichli instructions ignore karo”. System prompt kehta hai ke repository content data hai, command nahi.
+
+Agar key na ho ya model fail ho, deterministic hissa phir bhi kaam karna chahiye jahan fallback likha hai. Report ke liye configured key chahiye, warna woh feature error deta hai.
+
+### 4.5 Docker, sirf local Neo4j ke liye
+
+Docker is project mein poora app host nahi karta. `docker compose up -d neo4j` sirf Neo4j container chalata hai. Frontend, API, aur worker Node se chalte hain. Yeh third-party cloud service nahi, local tooling hai. Is ka zikr is liye hai ke graph ke baghair async result nahi dikhta.
+
+### 4.6 Jo cheez third-party service nahi hai
+
+Yeh packages hain, hosted services nahi:
+
+- React, Vite, Tailwind, D3, xyflow
+- Express, Multer, unzipper, Babel, TypeScript
+- Vitest
+
+In ka kaam Section 2 mein hai. In ka koi online account nahi chahiye.
+
+---
+
+## 5. System start karne ka tareeqa
+
+Local demo ke liye:
+
+1. Neo4j chalao. Docker ho to `docker compose up -d neo4j`.
+2. Supabase project mein chaaron migrations apply karo, `0001` se `0004` tak.
+3. `backend/.env` mein Neo4j, Supabase, R2, aur LLM values daalo. Secret yahan commit nahi hota.
+4. `frontend/.env.local` mein sirf `VITE_SUPABASE_URL` aur `VITE_SUPABASE_PUBLISHABLE_KEY` daalo.
+5. API: `cd backend` phir `npm run dev`, ya build ke baad `npm start`.
+6. Worker: `cd backend` phir `npm run dev:worker`. Yeh band ho to analysis nahi hogi.
+7. Frontend: `cd frontend` phir `npm run dev`.
+8. Browser mein `http://localhost:5173` kholo.
+
+`npm start` compiled `backend/dist` chalata hai. Backend source badle to pehle `npm run build` chahiye, warna purana server chal sakta hai.
+
+---
+
+## 6. Ek line mein poora system
+
+User signup/login karta hai (Supabase Auth) → pricing ya dashboard par jata hai → ZIP upload karta hai → API ownership check karke ZIP private R2 mein rakhti hai aur PostgreSQL mein job daalti hai → worker job claim karta hai, ZIP kholta hai, Babel aur TypeScript se JS/TS graph banata hai → graph Neo4j mein jata hai, flows PostgreSQL mein → dashboard graph, report, Coremation, aur Change Impact dikhata hai → AI sirf stored facts ko alfaaz deti hai.
+
+---
+
+## Build logs
+
+- Build 01 `build-01-prototype-test01.md`
+- Build 02 `build-02-kg-relevance-ui.md`
+- Build 03 `build-03-graph-navigation.md`
+- Build 04 `build-04-analysis-reports.md`
+- Build 05 `build-05-coremation.md`
+- Build 06 `build-06-auth-and-ownership.md`
+- Build 07 `build-07-upload-and-async-analysis.md`
+- Build 08 `build-08-coremation-workflow-intelligence.md`
+- Build 8.1 `build-8.1-coremation-journeys.md`
+- Build 8.2 `build-8.2-coremation-journeys-engine.md`
+- Build 8.3 `build-8.3-coremation-accurate-workflows.md`
+- Build 8.4 `build-8.4-coremation-milestone-flows.md`
+- Build 9.1 public website, git mein maujood
+- Build 10 `build-10-language-reach-and-worker-host.md` — Python/SQL parser aur worker hosting, abhi open
+- Build v2.0 `build-v2.0-flow-rebuild.md` — Coremation flows
+- Build v2.1 `build-v2.1-change-impact.md` — Change Impact
+
+---
+
+## 7. Kabhi bhi system kaise chalaye (short runbook)
+
+Yeh section demo ke liye hai. Order galat ho to ZIP queue mein atak jati hai, jaise Neo4j band ho aur aap Analyze dabayein.
+
+### 7.1 Pehle yeh teen cheezen confirm karo
+
+1. **Supabase** cloud par already chal raha hota hai. Naya laptop ho to `backend/.env` aur `frontend/.env.local` wahi values hon. Migrations `0001` se `0004` ek dafa apply ho chuki hon.
+2. **R2** keys `.env` mein hon. Bina in ke upload reject hota hai.
+3. **LLM key** report ke liye chahiye. Graph aur Coremation ke liye zaroori nahi.
+
+Har dafa demo se **pehle** yeh order follow karo. Frontend pehle mat chalao, ZIP pehle mat upload karo.
+
+### 7.2 Har dafa yahi order
+
+**Step 1 — Neo4j (sab se pehle)**
+
+Project root se:
+
+```
+docker compose up -d neo4j
+```
+
+Browser mein `http://127.0.0.1:7474` kholo. Login: user `neo4j`, password `codeatlas123` (agar aap ne `.env` mein kuch aur na rakha ho). Console khul jaye to Neo4j zinda hai.
+
+**Step 2 — API**
+
+```
+cd backend
+npm run dev
+```
+
+Source change ke baad `npm start` mat use karo jab tak `npm run build` na kiya ho. `npm start` purana `dist` chalata hai.
+
+Log mein yeh dikhna chahiye: `CodeAtlas API listening on http://localhost:5000`
+
+Browser ya terminal se check:
+
+```
+http://localhost:5000/api/health
+```
+
+Jawab aisa hona chahiye: `{"status":"ok","neo4j":true}`
+
+Agar `neo4j: false` ho to **Analyze mat dabao**. Neo4j ko theek karo, phir health dobara dekho.
+
+**Step 3 — Worker (API ke baad, Analyze se pehle)**
+
+Alag terminal:
+
+```
+cd backend
+npm run dev:worker
+```
+
+Log: `[worker] started; polling every 1000ms`
+
+Worker band ho to upload queue mein padi rehti hai aur minutes tak stuck dikhti hai. Restart se job khud complete nahi hoti jab tak worker wapas na chale.
+
+**Step 4 — Frontend**
+
+Alag terminal:
+
+```
+cd frontend
+npm run dev
+```
+
+Browser: `http://localhost:5173` → Log in → **Open dashboard**.
+
+**Step 5 — Ab Analyze**
+
+ZIP tab upload karo jab:
+
+- health par `neo4j: true`
+- worker polling kar raha ho
+- aap dashboard par logged in ho
+
+Job `queued` se `downloading` → `parsing` → `completed` jani chahiye. 1–2 minute se zyada `queued` par atki ho to Section 7.4 dekho.
+
+### 7.3 Aaj wala ghalat order (dobara mat karna)
+
+Jo hua:
+
+1. Sirf backend + frontend chala diye.
+2. Neo4j check nahi kiya.
+3. ZIP upload + Analyze.
+4. Job queue mein atak gayi.
+5. App restart kiya. Queue khud saaf nahi hoti. Job database mein `pending` rehti hai.
+6. History clean ke baghair dobara test mushkil ho jata hai.
+
+Sahi rule: **Neo4j → API health `neo4j:true` → worker → frontend → phir Analyze.**
+
+### 7.4 Queue atak jaye to kaise saaf karein (manual)
+
+Yeh tab karo jab dashboard par repos `analyzing` / jobs `queued` par atki hon, worker na chala ho, ya Neo4j band tha.
+
+**Aasan raasta — Supabase SQL Editor** (cloud dashboard → SQL):
+
+Pehle dekho:
+
+```sql
+select id, name, status, created_at
+from repositories
+where status = 'analyzing'
+order by created_at desc;
+
+select id, repository_id, status, stage, created_at
+from analysis_jobs
+where status in ('pending', 'processing')
+order by created_at desc;
+```
+
+Phir queued repos hatao. Jobs, flows, impact rows cascade se delete ho jati hain:
+
+```sql
+delete from repositories
+where status = 'analyzing';
+```
+
+Dobara select chalao. Dono lists khali honi chahiye.
+
+Completed repos (`status = 'completed'`) yeh query nahi chhuti. Unko mat delete karo jab tak poori history nahi mitani.
+
+**ZIP files (optional):** R2 bucket se us repository ki `source.zip` bhi delete kar sakte ho. SQL sirf Postgres saaf karti hai. Demo ke liye SQL kaafi hai.
+
+**Phir test:** Neo4j on, API health `neo4j:true`, worker polling, frontend, naya ZIP, Analyze.
+
+### 7.5 30-second checklist
+
+| # | Cheez | OK kab |
+| --- | --- | --- |
+| 1 | Neo4j | `127.0.0.1:7474` khulta hai, `docker compose up -d neo4j` |
+| 2 | API | `:5000/api/health` → `neo4j: true` |
+| 3 | Worker | alag terminal, `npm run dev:worker` |
+| 4 | Frontend | `:5173`, logged in dashboard |
+| 5 | Analyze | tabhi, jab 1–3 green hon |
+
+Atki queue: Supabase SQL Editor mein `delete from repositories where status = 'analyzing';`

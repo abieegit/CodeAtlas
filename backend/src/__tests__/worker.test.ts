@@ -46,6 +46,9 @@ vi.mock("../services/repository.service", () => ({
 vi.mock("../services/parser.service", () => ({
     analyzeAndStore: deps.analyzeAndStore
 }));
+vi.mock("../services/flows/flow.store", () => ({
+    saveFlowResult: vi.fn(async () => undefined)
+}));
 vi.mock("../services/storage.service", () => ({
     getZipStream: deps.getZipStream,
     assertR2Configured: deps.assertR2Configured
@@ -124,6 +127,34 @@ beforeEach(() => {
 });
 
 describe("Build 07 — worker processing", () => {
+
+    it("reports parse progress in order and one stage log entry per stage", async () => {
+        deps.analyzeAndStore.mockImplementation(async (_path, _name, _id, onFile) => {
+            onFile?.(1, 40);
+            onFile?.(25, 40);
+            onFile?.(40, 40);
+            return { graph: { nodes: [{}, {}], relationships: [{}] }, persisted: true };
+        });
+
+        await processJob(JOB as never);
+
+        const details = deps.updateJobProgress.mock.calls
+            .map((call) => call[1].stageDetail)
+            .filter((detail) => typeof detail === "string" && detail.startsWith("Parsing"));
+        expect(details).toEqual([
+            "Parsing 0 of 1 files",
+            "Parsing 1 of 40 files",
+            "Parsing 25 of 40 files",
+            "Parsing 40 of 40 files"
+        ]);
+        const completed = deps.updateJobProgress.mock.calls.at(-1)?.[1];
+        const stages = (completed.stageLog as Array<{ stage: string }>).map((entry) => entry.stage);
+        expect(new Set(stages).size).toBe(stages.length);
+        expect(stages).toContain("parsing");
+        expect(stages).toContain("building_graph");
+        expect(stages).toContain("tracing_flows");
+        expect(stages.at(-1)).toBe("completed");
+    });
 
     it("processes a job and records completion with counts", async () => {
         await processJob(JOB as never);

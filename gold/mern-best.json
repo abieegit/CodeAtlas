@@ -1,0 +1,26 @@
+{
+    "repo": "mern-best",
+    "workflows": [
+      {
+        "id": "user-login",
+        "start": { "file": "frontend/src/screens/LoginScreen.jsx", "symbol": "submitHandler" },
+        "route": "POST /api/users/auth",
+        "outcome": [{ "kind": "db", "value": "User" }]
+      },
+      {
+        "id": "user-place-order",
+        "start": { "file": "frontend/src/screens/PlaceOrderScreen.jsx", "symbol": "placeOrderHandler" },
+        "route": "POST /api/orders",
+        "outcome": [
+          { "kind": "db", "value": "Order" },
+          { "kind": "navigation", "value": "/order/:id" }
+        ]
+      },
+      {
+        "id": "user-view-products",
+        "start": { "file": "frontend/src/screens/HomeScreen.jsx", "symbol": "HomeScreen" },
+        "route": "GET /api/products",
+        "outcome": [{ "kind": "db", "value": "Product" }]
+      }
+    ]
+  }

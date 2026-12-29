@@ -1,0 +1,18 @@
+:root {
+    --ink: #000000;
+    --muted: #000000;
+    --bg-start: #d9e6f7;
+    --bg-mid: #f6f1ea;
+    --bg-end: #e7f3ef;
+    --card: rgba(255, 255, 255, 0.9);
+    --card-border: #e2e8f0;
+    --primary: #115e59;
+    --primary-hover: #134e4a;
+    --gap: #b45309;
+    --gap-bg: #fef3c7;
+    --success: #166534;
+    --warn: #b45309;
+    --error: #b91c1c;
+    --shadow: 0 8px 30px rgba(23, 32, 51, 0.08);
+    --font: Manrope, "Segoe UI", system-ui, sans-serif;
+}

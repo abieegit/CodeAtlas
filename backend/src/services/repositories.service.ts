@@ -13,6 +13,7 @@ export interface RepositoryRecord {
     relationship_count: number;
     /** Private R2 object key of the source ZIP (Build 07). */
     source_object_key: string | null;
+    summary?: Record<string, unknown> | null;
     created_at: string;
     updated_at: string;
 }
@@ -92,6 +93,7 @@ export interface RepositoryOutcome {
     graphPersisted?: boolean;
     nodeCount?: number;
     relationshipCount?: number;
+    summary?: Record<string, unknown>;
 }
 
 export async function updateRepositoryOutcome(
@@ -110,6 +112,9 @@ export async function updateRepositoryOutcome(
     }
     if (outcome.relationshipCount !== undefined) {
         patch.relationship_count = outcome.relationshipCount;
+    }
+    if (outcome.summary !== undefined) {
+        patch.summary = outcome.summary;
     }
 
     const { error } = await supabaseAdmin

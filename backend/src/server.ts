@@ -14,11 +14,11 @@ import {
 
 import repositoryRoutes from "./routes/repository.routes";
 import analysisRoutes from "./routes/analysis.routes";
-import workflowRoutes from "./routes/workflow.routes";
 import authRoutes from "./routes/auth.routes";
 import jobsRoutes from "./routes/jobs.routes";
 import sourceRoutes from "./routes/source.routes";
-import journeyRoutes from "./routes/journey.routes";
+import flowRoutes from "./routes/flow.routes";
+import impactRoutes from "./routes/impact.routes";
 
 import { assertSupabaseConfigured } from "./database/supabase";
 import { isR2Configured } from "./services/storage.service";
@@ -41,11 +41,11 @@ app.use(express.json());
 
 app.use("/api", repositoryRoutes);
 app.use("/api", analysisRoutes);
-app.use("/api", workflowRoutes);
 app.use("/api", authRoutes);
 app.use("/api", jobsRoutes);
 app.use("/api", sourceRoutes);
-app.use("/api", journeyRoutes);
+app.use("/api", flowRoutes);
+app.use("/api", impactRoutes);
 
 app.use(
     (_request: Request, response: Response) => {

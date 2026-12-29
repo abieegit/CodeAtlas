@@ -1,11 +1,11 @@
 export const TYPE_COLORS: Record<string, string> = {
-    Repository: "#a78bfa",
-    Directory: "#22d3ee",
-    File: "#60a5fa",
-    Class: "#fb923c",
-    Function: "#4ade80",
-    Method: "#f472b6",
-    Variable: "#94a3b8"
+    Repository: "#5b21b6",
+    Directory: "#0e7490",
+    File: "#1d4ed8",
+    Class: "#c2410c",
+    Function: "#15803d",
+    Method: "#be185d",
+    Variable: "#334155"
 };
 
 export const TYPE_RADIUS: Record<string, number> = {

@@ -26,19 +26,17 @@ export default function PipelineDiagram() {
 
     return (
         <figure className="w-full">
-            <div className="glass-panel overflow-x-auto rounded-2xl p-5">
+            <div className="glass-panel overflow-hidden rounded-2xl p-5">
                 <svg
                     role="img"
                     aria-label="Pipeline: ZIP upload to private R2 storage, a PostgreSQL job queue, an analysis worker, Neo4j, and the REST API."
                     viewBox={`0 0 ${width} ${height}`}
-                    width={width}
-                    height={height}
-                    className="mx-auto block h-auto max-w-none"
+                    className="mx-auto block h-auto w-full"
                 >
                     <defs>
                         <linearGradient id="pipeline-box" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="rgba(99, 102, 241, 0.16)" />
-                            <stop offset="100%" stopColor="rgba(10, 12, 22, 0.9)" />
+                            <stop offset="0%" stopColor="#f8fafc" />
+                            <stop offset="100%" stopColor="#e7f3ef" />
                         </linearGradient>
                         <marker
                             id="pipeline-arrow"
@@ -48,7 +46,7 @@ export default function PipelineDiagram() {
                             refY="4"
                             orient="auto"
                         >
-                            <path d="M0,0 L8,4 L0,8 z" fill="#818cf8" />
+                            <path d="M0,0 L8,4 L0,8 z" fill="#115e59" />
                         </marker>
                     </defs>
 
@@ -63,13 +61,13 @@ export default function PipelineDiagram() {
                                     height={80}
                                     rx={12}
                                     fill="url(#pipeline-box)"
-                                    stroke="rgba(129, 140, 248, 0.38)"
+                                    stroke="#cbd5e1"
                                 />
                                 <text
                                     x={x + stepWidth / 2}
                                     y={62}
                                     textAnchor="middle"
-                                    fill="#ffffff"
+                                    fill="#000000"
                                     fontSize="13"
                                     fontWeight="600"
                                 >
@@ -79,7 +77,7 @@ export default function PipelineDiagram() {
                                     x={x + stepWidth / 2}
                                     y={82}
                                     textAnchor="middle"
-                                    fill="#a5b4fc"
+                                    fill="#000000"
                                     fontSize="11"
                                 >
                                     {step.detail}
@@ -91,7 +89,7 @@ export default function PipelineDiagram() {
                                         y1={66}
                                         x2={x + stepWidth + gap - 4}
                                         y2={66}
-                                        stroke="#6366f1"
+                                        stroke="#115e59"
                                         strokeWidth="1.5"
                                         markerEnd="url(#pipeline-arrow)"
                                     />

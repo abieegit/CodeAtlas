@@ -1,6 +1,6 @@
 import { GraphData } from "../../models/graph.types";
 
-import { chatComplete, LlmError, parseJsonCompletion } from "./llm.client";
+import { chatComplete, LlmDisabled, LlmError, parseJsonCompletion } from "./llm.client";
 import { buildRepoDigest, RepoDigest } from "./repo-digest";
 import { env } from "../../config/env";
 
@@ -255,6 +255,31 @@ export async function generateRepositoryReport(
     return request;
 }
 
+function deterministicReport(
+    repository: string,
+    graphSignature: string,
+    digest: RepoDigest
+): AnalysisReport {
+    return {
+        repository,
+        summary:
+            `${repository}: ${digest.fileCount} files, ` +
+            `${digest.functionCount} functions, ${digest.classCount} classes. ` +
+            "Wording is off because LLM calls are disabled.",
+        scalability: { score: 0, verdict: "Not scored", factors: [] },
+        sustainability: { score: 0, verdict: "Not scored", factors: [] },
+        strengths: [],
+        risks: [],
+        recommendations: [],
+        limitations: [
+            "LLM wording is disabled. Counts come from the graph digest; scores were not produced."
+        ],
+        model: "deterministic",
+        generatedAt: new Date().toISOString(),
+        graphSignature
+    };
+}
+
 async function generateReport(
     repositoryName: string,
     graph: GraphData,
@@ -264,13 +289,22 @@ async function generateReport(
     const graphSignature = signatureOf(graph);
     const digest = buildRepoDigest(repositoryName, graph);
 
-    const completion = await chatComplete(
-        [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: reportPrompt(digest) }
-        ],
-        { maxTokens: 1800, temperature: 0.2 }
-    );
+    let completion: string;
+
+    try {
+        completion = await chatComplete(
+            [
+                { role: "system", content: SYSTEM_PROMPT },
+                { role: "user", content: reportPrompt(digest) }
+            ],
+            { maxTokens: 1800, temperature: 0.2 }
+        );
+    } catch (error) {
+        if (error instanceof LlmDisabled) {
+            return deterministicReport(repositoryName, graphSignature, digest);
+        }
+        throw error;
+    }
 
     const report = normalizeReport(
         repositoryName,

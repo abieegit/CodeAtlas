@@ -168,8 +168,8 @@ describe("Build 06 — repository ownership (mocked Supabase)", () => {
             `/api/graph?repository=${id}`,
             `/api/analysis?repository=${id}`,
             `/api/analysis/function?repository=${id}&nodeId=function:x`,
-            `/api/workflows?repository=${id}`,
-            `/api/workflows/wf-1?repository=${id}`
+            `/api/flows?repository=${id}`,
+            `/api/flows/flow-1?repository=${id}`
         ];
 
         for (const route of attempts) {

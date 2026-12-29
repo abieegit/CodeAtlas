@@ -5,6 +5,7 @@ export default defineConfig({
         environment: "node",
         include: ["src/**/*.test.ts"],
         exclude: ["node_modules", "dist", "extracted", "src/test-fixtures/**"],
-        testTimeout: 30000
+        testTimeout: 30000,
+        setupFiles: ["src/__tests__/setup.ts"]
     }
 });

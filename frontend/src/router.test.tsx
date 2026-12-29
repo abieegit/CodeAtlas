@@ -39,6 +39,8 @@ describe("Build 9.1.2 — router", () => {
         expect(access.pricing).toBe("public");
         expect(access.docs).toBe("public");
         expect(access.about).toBe("public");
+        expect(access.login).toBe("public");
+        expect(access.signup).toBe("public");
         expect(access["choose-plan"]).toBe("session");
         expect(access.app).toBe("protected");
     });

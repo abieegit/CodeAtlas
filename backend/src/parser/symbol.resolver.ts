@@ -28,20 +28,61 @@ export function createSymbolResolver(
                 path.resolve(filePath)
         );
 
+    const compilerOptions: ts.CompilerOptions = {
+        target: ts.ScriptTarget.ES2020,
+        module: ts.ModuleKind.CommonJS,
+        moduleResolution: ts.ModuleResolutionKind.NodeJs,
+        allowJs: true,
+        skipLibCheck: true,
+        /* Do not pull every @types package into the program. */
+        types: []
+    };
+
+    /*
+     * A repository ZIP often imports React, Next, Prisma and the rest.
+     * Following those into node_modules makes createProgram parse thousands
+     * of declaration files and is the main reason a 30 MB archive sits on
+     * "parsing" for many minutes. Calls into libraries are not graph nodes,
+     * so the checker only needs the repository's own files plus TypeScript's
+     * built-in lib.
+     */
+    const host = ts.createCompilerHost(compilerOptions);
+    const fileExists = host.fileExists.bind(host);
+
+    host.fileExists = (fileName: string): boolean => {
+        const normalized = fileName.replace(/\\/g, "/").toLowerCase();
+        if (
+            normalized.includes("/node_modules/") &&
+            !normalized.includes("/node_modules/typescript/lib/")
+        ) {
+            return false;
+        }
+        return fileExists(fileName);
+    };
+
     const program =
         ts.createProgram(
             normalizedSourceFiles,
-            {
-                target: ts.ScriptTarget.ES2020,
-                module: ts.ModuleKind.CommonJS,
-                moduleResolution: ts.ModuleResolutionKind.NodeJs,
-                allowJs: true,
-                skipLibCheck: true
-            }
+            compilerOptions,
+            host
         );
 
     const checker =
         program.getTypeChecker();
+
+    /*
+     * Path → SourceFile map built once. The previous linear scan of
+     * program.getSourceFiles() on every call site was O(files × calls).
+     */
+    const sourceFileByPath = new Map<string, ts.SourceFile>();
+
+    for (const sourceFile of program.getSourceFiles()) {
+        const key = path
+            .resolve(sourceFile.fileName)
+            .replace(/\\/g, "/")
+            .toLowerCase();
+        sourceFileByPath.set(key, sourceFile);
+    }
 
     function getSourceFile(
         filePath: string
@@ -53,25 +94,7 @@ export function createSymbolResolver(
                 .replace(/\\/g, "/")
                 .toLowerCase();
 
-        for (
-            const sourceFile
-            of program.getSourceFiles()
-        ) {
-
-            const programPath =
-                path
-                    .resolve(sourceFile.fileName)
-                    .replace(/\\/g, "/")
-                    .toLowerCase();
-
-            if (
-                programPath === requestedPath
-            ) {
-                return sourceFile;
-            }
-        }
-
-        return undefined;
+        return sourceFileByPath.get(requestedPath);
     }
 
     function getCodeAtlasId(
@@ -255,11 +278,6 @@ export function createSymbolResolver(
             );
 
         if (!sourceFile) {
-            console.log(
-                "TypeScript SourceFile not found:",
-                absoluteFilePath
-            );
-
             return null;
         }
 
@@ -270,10 +288,6 @@ export function createSymbolResolver(
             );
 
         if (!callExpression) {
-            console.log(
-                "CallExpression not found"
-            );
-
             return null;
         }
 
@@ -283,10 +297,6 @@ export function createSymbolResolver(
             );
 
         if (!symbol) {
-            console.log(
-                "Symbol not found"
-            );
-
             return null;
         }
 
@@ -311,11 +321,6 @@ export function createSymbolResolver(
             !declarations ||
             declarations.length === 0
         ) {
-
-            console.log(
-                "Declaration not found"
-            );
-
             return null;
         }
 

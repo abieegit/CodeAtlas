@@ -7,6 +7,8 @@ import { env } from "./config/env";
 import { assertSupabaseConfigured } from "./database/supabase";
 import { neo4jDriver } from "./database/neo4j";
 
+import { buildFlows } from "./services/flows/build-flows";
+import { saveFlowResult } from "./services/flows/flow.store";
 import { extractZip } from "./services/ingestion.service";
 import type { ExtractedRepository } from "./services/ingestion.service";
 import { analyzeAndStore } from "./services/parser.service";
@@ -86,26 +88,40 @@ export async function processJob(job: AnalysisJob): Promise<void> {
     const zipPath = path.join(env.uploadsDir, `${job.repository_id}.zip`);
 
     let extractionDir: string | undefined;
+    const stageLog: Array<{ stage: string; startedAt: string; endedAt: string }> = [];
+    const markStage = async (
+        stage: string,
+        progress: number,
+        stageDetail?: string
+    ) => {
+        const now = new Date().toISOString();
+        const previous = stageLog[stageLog.length - 1];
+        if (previous && previous.endedAt === previous.startedAt) {
+            previous.endedAt = now;
+        }
+        stageLog.push({ stage, startedAt: now, endedAt: now });
+        log(`job ${job.id} ${stage}${stageDetail ? `: ${stageDetail}` : ""}`);
+        await updateJobProgress(job.id, {
+            status: "processing",
+            stage,
+            progress,
+            stageDetail: stageDetail ?? null,
+            stageLog: stageLog.map((entry) => ({ ...entry }))
+        });
+    };
 
     try {
 
         ensureDirectory(env.uploadsDir);
 
         /* --- downloading --- */
-        await updateJobProgress(job.id, {
-            status: "processing",
-            stage: "downloading",
-            progress: PROGRESS.downloading
-        });
+        await markStage("downloading", PROGRESS.downloading);
 
         const stream = await getZipStream(objectKey);
         await pipeline(stream, fs.createWriteStream(zipPath));
 
         /* --- extracting (archive problems are permanent) --- */
-        await updateJobProgress(job.id, {
-            stage: "extracting",
-            progress: PROGRESS.extracting
-        });
+        await markStage("extracting", PROGRESS.extracting);
 
         let extracted: ExtractedRepository;
 
@@ -119,41 +135,90 @@ export async function processJob(job: AnalysisJob): Promise<void> {
 
         extractionDir = extracted.extractionDir;
 
-        if (findSourceFiles(extracted.repositoryPath).length === 0) {
+        const sourceCount = findSourceFiles(extracted.repositoryPath).length;
+
+        if (sourceCount === 0) {
             throw new PermanentJobError(
                 "No supported JavaScript/TypeScript files were found in the archive."
             );
         }
 
+        log(`job ${job.id} parsing ${sourceCount} source files`);
+
         /* --- parsing / building the graph (one existing call) --- */
-        await updateJobProgress(job.id, {
-            stage: "parsing",
-            progress: PROGRESS.parsing
-        });
+        await markStage("parsing", PROGRESS.parsing, `Parsing 0 of ${sourceCount} files`);
 
         const result = await analyzeAndStore(
             extracted.repositoryPath,
             repository.name,
-            job.repository_id
+            job.repository_id,
+            (done, total) => {
+                const current = stageLog[stageLog.length - 1];
+                void updateJobProgress(job.id, {
+                    status: "processing",
+                    stage: "parsing",
+                    progress: PROGRESS.parsing,
+                    stageDetail: `Parsing ${done} of ${total} files`,
+                    stageLog: current ? [...stageLog.slice(0, -1), current] : stageLog
+                });
+            }
         );
 
         /* --- persisting the outcome --- */
-        await updateJobProgress(job.id, {
-            stage: "persisting_graph",
-            progress: PROGRESS.persisting
-        });
+        await markStage("building_graph", PROGRESS.persisting);
 
+        let flowWarning: string | null = null;
+        let flowCount = 0;
+        try {
+            await markStage("tracing_flows", 95, "Tracing flows");
+            const built = buildFlows(result.graph);
+            flowCount = built.flows.length;
+            await saveFlowResult({
+                repositoryId: job.repository_id,
+                userId: job.user_id,
+                schemaVersion: 3,
+                flows: built.flows,
+                stats: {
+                    flowCount: built.flows.length,
+                    hiddenNoiseRoots: built.hidden,
+                    totalRoots: built.totalRoots,
+                    evidenceFailures: built.evidenceFailures,
+                    unsupportedReason: built.unsupportedReason
+                },
+                computedAt: new Date().toISOString()
+            });
+        } catch (error) {
+            flowWarning = `Flow tracing failed: ${(error as Error).message}`;
+        }
+
+        const endedAt = new Date().toISOString();
         await updateRepositoryOutcome(job.repository_id, job.user_id, {
             status: "completed",
             graphPersisted: result.persisted,
             nodeCount: result.graph.nodes.length,
-            relationshipCount: result.graph.relationships.length
+            relationshipCount: result.graph.relationships.length,
+            summary: {
+                fileCount: sourceCount,
+                nodeCount: result.graph.nodes.length,
+                relationshipCount: result.graph.relationships.length,
+                flowCount,
+                analysedAt: endedAt
+            }
         });
 
+        const finishedAt = new Date().toISOString();
+        const open = stageLog[stageLog.length - 1];
+        if (open) {
+            open.endedAt = finishedAt;
+        }
+        stageLog.push({ stage: "completed", startedAt: finishedAt, endedAt: finishedAt });
         await updateJobProgress(job.id, {
             status: "completed",
             stage: "completed",
-            progress: PROGRESS.completed
+            progress: PROGRESS.completed,
+            errorMessage: flowWarning,
+            stageDetail: flowWarning,
+            stageLog
         });
 
         log(`job ${job.id} completed (${result.graph.nodes.length} nodes).`);
@@ -196,19 +261,6 @@ export async function processJob(job: AnalysisJob): Promise<void> {
     }
 }
 
-async function tick(): Promise<void> {
-
-    const job = await claimNextJob(env.worker.staleSeconds);
-
-    if (!job) {
-        return;
-    }
-
-    log(`claimed job ${job.id} (attempt ${job.attempt_count}/${job.max_attempts}).`);
-
-    await processJob(job);
-}
-
 async function main(): Promise<void> {
 
     /* The worker cannot function without Supabase or R2 — fail fast. */
@@ -223,13 +275,28 @@ async function main(): Promise<void> {
 
     while (running) {
 
+        let claimed = false;
+
         try {
-            await tick();
+            const job = await claimNextJob(env.worker.staleSeconds);
+
+            if (job) {
+                claimed = true;
+                log(
+                    `claimed job ${job.id} (attempt ${job.attempt_count}/${job.max_attempts}).`
+                );
+                await processJob(job);
+            }
         } catch (error) {
             log(`loop error: ${(error as Error).message}`);
         }
 
-        if (running) {
+        /*
+         * Sleep only when the queue is empty. After finishing a job, claim the
+         * next one immediately so back-to-back uploads are not delayed by the
+         * poll interval.
+         */
+        if (running && !claimed) {
             await sleep(env.worker.pollIntervalMs);
         }
     }

@@ -72,16 +72,45 @@ function splitWords(raw: string): string[] {
 
 function humanize(raw: string): string {
 
-    const words = splitWords(raw.trim());
+    let words = splitWords(raw.trim());
 
     if (words.length === 0) {
         return raw;
+    }
+
+    /* `handleSubmit` / `onCheckout` → the action, not the wrapper name. */
+    if (words.length > 1 && /^(handle|on)$/i.test(words[0])) {
+        words = words.slice(1);
     }
 
     const verb = VERB_MAP[words[0].toLowerCase()];
     words[0] = verb ?? words[0];
     words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
     return words.join(" ");
+}
+
+const FLOW_NAMES: Array<[RegExp, string]> = [
+    [/check\s*out|payment|stripe/, "Checkout"],
+    [/sign\s*up|register/, "Sign up"],
+    [/log\s*in|sign\s*in/, "Log in"],
+    [/log\s*out|sign\s*out/, "Log out"],
+    [/cart/, "Cart"],
+    [/order/, "Order"],
+    [/product/, "Product"],
+    [/search/, "Search"]
+];
+
+function flowTitle(workflow: Workflow, stages: JourneyStage[]): string {
+
+    const blob = `${workflow.title} ${stages.map((stage) => stage.label).join(" ")}`.toLowerCase();
+
+    for (const [pattern, name] of FLOW_NAMES) {
+        if (pattern.test(blob)) {
+            return `${name} flow`;
+        }
+    }
+
+    return stages[0]?.label || humanize(workflow.title);
 }
 
 const ROUTE_RE = /^(GET|POST|PUT|PATCH|DELETE)\s+(.+)$/i;
@@ -138,11 +167,32 @@ function dbSentence(label: string): string {
     return `Saves${on}`;
 }
 
+function prettyDestination(target: string): string {
+
+    const bare = target.split("?")[0].replace(/^\/+|\/+$/g, "");
+
+    if (bare === "" || bare === "index" || bare === "home") {
+        return "the home screen";
+    }
+
+    const words = bare
+        .replace(/userlogin/gi, "user login")
+        .replace(/adminlogin/gi, "admin login")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .replace(/[-_./]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
+    return words === "" ? "the next screen" : words;
+}
+
 function navSentence(label: string): string {
     const target = label.replace(/^navigate\s*/i, "").trim();
-    return target === "" || target === "(dynamic)"
-        ? "Goes to the next page"
-        : `Opens ${target.replace(/^\/+/, "") || "the page"}`;
+    if (target === "" || target === "(dynamic)") {
+        return "Goes to the next screen";
+    }
+    return `Opens ${prettyDestination(target)}`;
 }
 
 function stepSentence(step: WorkflowStep): string {
@@ -305,25 +355,150 @@ interface StageGroup {
     steps: WorkflowStep[];
 }
 
-function groupSteps(
-    steps: WorkflowStep[],
-    entryType?: EntryType
-): StageGroup[] {
+const UTILITY_NAME_RE =
+    /^(?:format|cn|clsx|twMerge|classNames|parse|stringify|capitalize|slugify|debounce|throttle|noop|sleep|delay|log|debug|sanitize|escape|unescape|trim|clamp|mergeClassNames|uuid|isEmail|isValid)[A-Z0-9_]?/i;
 
-    const groups: StageGroup[] = [];
+const MILESTONE_KINDS = new Set<WorkflowStep["kind"]>([
+    "ui_event",
+    "frontend_route",
+    "navigation",
+    "route",
+    "boundary",
+    "database"
+]);
 
-    for (const step of steps) {
-        const category = categoryOf(step, entryType);
-        const last = groups[groups.length - 1];
+function isUtilityStep(step: WorkflowStep): boolean {
+    if (step.kind !== "function") {
+        return false;
+    }
+    const clean = step.label
+        .replace(/\s*\(await\)\s*$/i, "")
+        .replace(/\s*—\s*call path\s*$/i, "")
+        .trim();
+    const base = clean.split(".").pop() ?? clean;
+    return UTILITY_NAME_RE.test(base);
+}
 
-        if (last && last.category === category) {
-            last.steps.push(step);
-        } else {
-            groups.push({ category, steps: [step] });
-        }
+function isMilestoneStep(
+    step: WorkflowStep,
+    entryType: EntryType | undefined,
+    pageEntities: Set<string>
+): boolean {
+
+    if (isUtilityStep(step)) {
+        return false;
     }
 
-    return groups;
+    if (MILESTONE_KINDS.has(step.kind)) {
+        return true;
+    }
+
+    if (
+        step.kind === "entry" &&
+        (entryType === "ui_event" ||
+            entryType === "frontend_route" ||
+            entryType === "api_route" ||
+            entryType === "route")
+    ) {
+        return true;
+    }
+
+    return Boolean(
+        step.entityId &&
+            pageEntities.has(step.entityId) &&
+            (step.kind === "entry" || step.kind === "function")
+    );
+}
+
+function dedupeSteps(steps: WorkflowStep[]): WorkflowStep[] {
+
+    const unique: WorkflowStep[] = [];
+
+    for (const step of steps) {
+        const previous = unique[unique.length - 1];
+        if (previous && stepSentence(previous) === stepSentence(step)) {
+            continue;
+        }
+        unique.push(step);
+    }
+
+    return unique;
+}
+
+const NOISE_FUNCTION_RE =
+    /^(?:click|change|submit|close|open|toggle|press|callback|handler|fn|func|wrapper)$/i;
+
+function isNoiseFunction(step: WorkflowStep): boolean {
+
+    if (step.kind !== "function") {
+        return false;
+    }
+
+    const clean = step.label
+        .replace(/\s*\(await\)\s*$/i, "")
+        .replace(/\s*—\s*call path\s*$/i, "")
+        .trim();
+    const base = clean.split(".").pop() ?? clean;
+
+    return NOISE_FUNCTION_RE.test(base);
+}
+
+/**
+ * Follow the entry the way a person would trace it: the click or request,
+ * the named calls it makes, then the page, server route, or save it reaches.
+ * Formatting helpers stay off the map. The path is capped so it stays readable.
+ */
+function projectSteps(
+    steps: WorkflowStep[],
+    entryType: EntryType | undefined,
+    pageEntities: Set<string>
+): WorkflowStep[] {
+
+    const kept = dedupeSteps(
+        steps.filter((step) => {
+            if (
+                step.kind === "terminal" ||
+                step.kind === "error" ||
+                step.kind === "state"
+            ) {
+                return false;
+            }
+            if (isUtilityStep(step) || isNoiseFunction(step)) {
+                return false;
+            }
+            return (
+                isMilestoneStep(step, entryType, pageEntities) ||
+                step.kind === "function" ||
+                step.kind === "entry"
+            );
+        })
+    );
+
+    if (kept.length <= 6) {
+        return kept;
+    }
+
+    const first = kept[0];
+    const last = kept[kept.length - 1];
+    const middle = kept.slice(1, -1);
+    const preferred = [
+        ...middle.filter((step) => MILESTONE_KINDS.has(step.kind)),
+        ...middle.filter((step) => !MILESTONE_KINDS.has(step.kind))
+    ].slice(0, 4);
+
+    return dedupeSteps([first, ...preferred, last]);
+}
+
+function groupSteps(
+    steps: WorkflowStep[],
+    entryType: EntryType | undefined,
+    pageEntities: Set<string>
+): StageGroup[] {
+
+    return projectSteps(steps, entryType, pageEntities).map((step) => ({
+        category: categoryOf(step, entryType),
+        steps: [step]
+    }));
 }
 
 function edgeTypeFor(
@@ -350,14 +525,36 @@ function edgeTypeFor(
     return "call";
 }
 
+function journeyRank(journey: Journey): number {
+
+    let score = journey.rankingScore ?? journey.stages.length;
+    score += Math.min(journey.stages.length, 6) * 4;
+
+    const blob = `${journey.title} ${journey.pathSentence ?? ""}`.toLowerCase();
+
+    if (
+        /\b(log\s*out|sign\s*out|contact us|contact|theme)\b/.test(blob) &&
+        journey.stages.length <= 3
+    ) {
+        score -= 40;
+    }
+
+    return score;
+}
+
 function journeyFromWorkflow(
     repository: string,
     workflow: Workflow,
-    graph: GraphData
+    graph: GraphData,
+    pageEntities: Set<string>
 ): Journey {
 
     const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
-    const groups = groupSteps(orderedSteps(workflow), workflow.entryType);
+    const groups = groupSteps(
+        orderedSteps(workflow),
+        workflow.entryType,
+        pageEntities
+    );
 
     const stepStage = new Map<string, string>();
     const stages: JourneyStage[] = groups.map((group, index) => {
@@ -424,16 +621,7 @@ function journeyFromWorkflow(
         });
     }
 
-    const routeStep = workflow.steps.find((step) => step.kind === "route");
-    const entryStep =
-        workflow.steps.find((step) => step.key === workflow.entryKey) ??
-        workflow.steps[0];
-
-    const title = routeStep
-        ? routeSentence(routeStep.label)
-        : humanize(
-              (entryStep?.label ?? workflow.title).replace(/\s*—\s*call path\s*$/i, "")
-          );
+    const title = flowTitle(workflow, stages);
 
     const completeness =
         workflow.provenance.truncated ||
@@ -703,7 +891,11 @@ export function buildJourneys(
     graph: GraphData
 ): Journey[] {
 
-    const workflows = buildWorkflows(repository, graph);
+    const workflows = buildWorkflows(repository, graph).sort(
+        (a, b) =>
+            (b.rankingScore ?? 0) - (a.rankingScore ?? 0) ||
+            b.steps.length - a.steps.length
+    );
     const nodeIds = new Set(graph.nodes.map((node) => node.id));
     const fileSet = new Set(
         graph.nodes
@@ -712,8 +904,13 @@ export function buildJourneys(
     );
     const routeTable = buildRouteTable(graph);
 
+    const pageEntities = new Set<string>([
+        ...routeTable.byPath.values(),
+        ...routeTable.byShape.values()
+    ]);
+
     const base = workflows.map((workflow) =>
-        journeyFromWorkflow(repository, workflow, graph)
+        journeyFromWorkflow(repository, workflow, graph, pageEntities)
     );
 
     /* Where each flow navigates to, resolved to a real page entity. */
@@ -828,10 +1025,26 @@ export function buildJourneys(
         }
     }
 
-    return validated.sort(
-        (a, b) =>
-            (b.rankingScore ?? b.stages.length) -
-                (a.rankingScore ?? a.stages.length) ||
-            a.id.localeCompare(b.id)
-    );
+    const ranked = validated
+        .filter((journey) => journey.stages.length >= 2)
+        .sort((a, b) => journeyRank(b) - journeyRank(a) || a.id.localeCompare(b.id))
+        .slice(0, 5);
+
+    const titleCount = new Map<string, number>();
+
+    for (const journey of ranked) {
+        titleCount.set(journey.title, (titleCount.get(journey.title) ?? 0) + 1);
+    }
+
+    return ranked.map((journey) => {
+        if ((titleCount.get(journey.title) ?? 0) < 2) {
+            return journey;
+        }
+
+        const specific = journey.stages[0]?.label;
+
+        return specific && specific !== journey.title
+            ? { ...journey, title: specific }
+            : journey;
+    });
 }

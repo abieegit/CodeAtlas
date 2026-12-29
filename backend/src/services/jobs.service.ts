@@ -26,6 +26,8 @@ export interface AnalysisJob {
     completed_at: string | null;
     created_at: string;
     updated_at: string;
+    stage_detail?: string | null;
+    stage_log?: Array<{ stage: string; startedAt: string; endedAt: string }>;
 }
 
 export async function createJob(
@@ -119,6 +121,8 @@ export interface JobProgress {
     progress?: number;
     stage?: string;
     errorMessage?: string | null;
+    stageDetail?: string | null;
+    stageLog?: Array<{ stage: string; startedAt: string; endedAt: string }>;
 }
 
 /**
@@ -144,12 +148,19 @@ export async function updateJobProgress(
     if (update.errorMessage !== undefined) {
         patch.error_message = update.errorMessage;
     }
-    if (update.status === "completed") {
-        patch.completed_at = new Date().toISOString();
-        patch.locked_at = null;
+    if (update.stageDetail !== undefined) {
+        patch.stage_detail = update.stageDetail;
     }
-    if (update.status === "failed") {
+    if (update.stageLog !== undefined) {
+        patch.stage_log = update.stageLog;
+    }
+    if (update.status === "completed" || update.status === "failed") {
         patch.locked_at = null;
+        if (update.status === "completed") {
+            patch.completed_at = new Date().toISOString();
+        }
+    } else {
+        patch.locked_at = new Date().toISOString();
     }
 
     const { error } = await supabaseAdmin

@@ -4,7 +4,7 @@
 | --- | --- |
 | Unique file name | `build-8.3-coremation-accurate-workflows.md` |
 | Build | 8.3 |
-| Status | **Open** (closes when the next build begins) |
+| Status | **Closed** (Build 8.4 follows) |
 | Date | 2026-11-25 |
 | Scope | Frontend route table + navigation→page resolution, evidence-based multi-page chaining, honest completeness, deterministic whole-flow sentence; animated glowing concept map with a toggle explanation card |
 | Result | Backend **27 files / 197 tests** passing + typecheck clean; frontend **15 files / 107 tests** passing + build clean |
@@ -89,7 +89,8 @@ open an animated card with the whole flow in plain language (and close on a seco
   change** (only additive optional fields).
 
 ## Verification (actual)
-- Backend `npx tsc --noEmit` clean; `npx vitest run` **27 files / 197 tests passing**.
+- Backend `npx tsc --noEmit` clean; `npx vitest run` **27 files / 197 tests passing**;
+  `npm run build` clean.
 - Frontend `npx tsc --noEmit` clean; `npx vitest run` **15 files / 107 tests passing**;
   `npm run build` clean.
 - Existing auth/ownership/R2/Neo4j/workflow suites unchanged and green.

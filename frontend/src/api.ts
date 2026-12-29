@@ -54,6 +54,8 @@ export interface AnalysisJob {
     createdAt: string;
     startedAt: string | null;
     completedAt: string | null;
+    stageDetail?: string | null;
+    stageLog?: Array<{ stage: string; startedAt: string; endedAt: string }>;
 }
 
 export interface RepositorySummary {
@@ -529,4 +531,144 @@ export async function fetchJourney(
 /** Clears cached journeys (after a new analysis). */
 export function clearJourneyCache(): void {
     journeyCache.clear();
+}
+
+export interface FlowListItem {
+    id: string;
+    title: string;
+    summary: string;
+    layers: string[];
+    gapCount: number;
+    group: "Main flows" | "Other flows" | "Backend flows";
+}
+
+export async function listFlows(repositoryId: string): Promise<{
+    flows: FlowListItem[];
+    unsupportedReason: string | null;
+}> {
+    const response = await fetch(
+        `${BASE}/flows?repositoryId=${encodeURIComponent(repositoryId)}`,
+        { headers: await authorizationHeaders() }
+    );
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not load flows"));
+    }
+    return response.json();
+}
+
+export async function fetchFlow(repositoryId: string, flowId: string): Promise<Record<string, unknown>> {
+    const response = await fetch(
+        `${BASE}/flows/${encodeURIComponent(flowId)}?repositoryId=${encodeURIComponent(repositoryId)}`,
+        { headers: await authorizationHeaders() }
+    );
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not load the flow"));
+    }
+    return response.json();
+}
+
+export async function fetchEntityRelations(
+    repositoryId: string,
+    entityId: string
+): Promise<{ uses: Array<{ id: string; file: string; symbol: string }>; usedBy: Array<{ id: string; file: string; symbol: string }> }> {
+    const query = new URLSearchParams({ repositoryId, entityId });
+    const response = await fetch(`${BASE}/entities/relations?${query.toString()}`, {
+        headers: await authorizationHeaders()
+    });
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not load relations"));
+    }
+    return response.json();
+}
+
+export async function loadImpact(repositoryId: string): Promise<{
+    requirement?: string;
+    payload?: Record<string, unknown> | null;
+    markdown?: string;
+}> {
+    const response = await fetch(
+        `${BASE}/impact?repositoryId=${encodeURIComponent(repositoryId)}`,
+        { headers: await authorizationHeaders() }
+    );
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not load the saved impact"));
+    }
+    return response.json();
+}
+
+export async function understandImpact(repositoryId: string, requirement: string): Promise<{
+    understood: string[];
+    candidates: Array<{ id: string; label: string }>;
+}> {
+    const response = await fetch(
+        `${BASE}/impact/understand?repositoryId=${encodeURIComponent(repositoryId)}`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(await authorizationHeaders()) },
+            body: JSON.stringify({ requirement })
+        }
+    );
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not understand the requirement"));
+    }
+    return response.json();
+}
+
+export async function checkImpact(
+    repositoryId: string,
+    requirement: string,
+    startIds: string[]
+): Promise<{
+    hits: Array<{ id: string; reason: string }>;
+    newFiles: Array<{ path: string; layer: string; reason: string }>;
+    flows: string[];
+    incomplete: boolean;
+    verdict: { level: string; sentences: string[]; estimate: string; formula: string };
+}> {
+    const response = await fetch(
+        `${BASE}/impact/check?repositoryId=${encodeURIComponent(repositoryId)}`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(await authorizationHeaders()) },
+            body: JSON.stringify({ requirement, startIds })
+        }
+    );
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not check the impact"));
+    }
+    return response.json();
+}
+
+export async function exportImpact(repositoryId: string): Promise<string> {
+    const response = await fetch(
+        `${BASE}/impact/export?repositoryId=${encodeURIComponent(repositoryId)}`,
+        {
+            method: "POST",
+            headers: await authorizationHeaders()
+        }
+    );
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not export the plan"));
+    }
+    const body = await response.json() as { markdown: string };
+    return body.markdown;
+}
+
+export async function fetchRepositorySummary(repositoryId: string): Promise<{
+    summary: {
+        fileCount?: number;
+        nodeCount?: number;
+        relationshipCount?: number;
+        flowCount?: number;
+        analysedAt?: string;
+    } | null;
+}> {
+    const response = await fetch(
+        `${BASE}/repositories/${encodeURIComponent(repositoryId)}/summary`,
+        { headers: await authorizationHeaders() }
+    );
+    if (!response.ok) {
+        throw new Error(await readError(response, "Could not load the summary"));
+    }
+    return response.json();
 }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import request from "supertest";
 
@@ -109,10 +109,15 @@ const reportJson =
     '"sustainability":{"score":4,"verdict":"needs tests","factors":[]},' +
     '"recommendations":["Add tests."]}';
 
+beforeEach(() => {
+    process.env.LLM_DISABLED = "false";
+});
+
 afterEach(() => {
     vi.unstubAllGlobals();
     clearReportCache();
     clearSummaryCache();
+    process.env.LLM_DISABLED = "true";
 });
 
 describe("GET /api/analysis", () => {

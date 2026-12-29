@@ -14,6 +14,7 @@ frontend/.env.*
 # Generated during ingestion / analysis
 backend/uploads/
 backend/extracted/
+out/
 
 # Logs
 *.log

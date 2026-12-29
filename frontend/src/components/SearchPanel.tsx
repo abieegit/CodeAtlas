@@ -96,7 +96,7 @@ export default function SearchPanel({
                             >
                                 {visible ? (
                                     <button
-                                        className="w-full text-left hover:text-white"
+                                        className="w-full text-left text-black hover:text-black"
                                         onClick={() => {
                                             setQuery("");
                                             onSelectResult(node);
@@ -131,7 +131,7 @@ export default function SearchPanel({
                                             .
                                         </span>
                                         <button
-                                            className="mt-1 rounded border border-neutral-800 px-2 py-0.5 text-[10px] text-neutral-300 hover:border-white hover:text-white"
+                                            className="mt-1 rounded border border-neutral-800 px-2 py-0.5 text-[10px] text-black hover:border-black hover:text-black"
                                             onClick={() => {
                                                 setQuery("");
                                                 onRevealResult(

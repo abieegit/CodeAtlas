@@ -155,10 +155,30 @@ function parseOccurrences(value: unknown): CallOccurrence[] | undefined {
     }
 }
 
+/** Max rows per UNWIND batch — keeps transactions bounded without one round-trip per row. */
+const WRITE_BATCH_SIZE = 500;
+
+function chunkRows<T>(rows: T[], size: number): T[][] {
+    if (rows.length === 0) {
+        return [];
+    }
+
+    const chunks: T[][] = [];
+
+    for (let index = 0; index < rows.length; index += size) {
+        chunks.push(rows.slice(index, index + size));
+    }
+
+    return chunks;
+}
+
 /**
  * Persists a repository graph to Neo4j. Any previously stored graph for
  * the same repository is replaced, so re-analyzing is idempotent while
  * other repositories are left untouched.
+ *
+ * Writes are batched with UNWIND so a repository is not one network
+ * round-trip per node and relationship (the previous bottleneck).
  */
 export async function saveGraph(
     graph: GraphData,
@@ -178,72 +198,98 @@ export async function saveGraph(
             { repository: repositoryId }
         );
 
-        for (const node of graph.nodes) {
+        const nodesByType = new Map<EntityType, Array<Record<string, unknown>>>();
 
-            await session.run(
-                `
-                CREATE (
-                    n${entityLabels(node.type)} {
-                        id: $id,
-                        type: $type,
-                        name: $name,
-                        filePath: $filePath,
-                        startLine: $startLine,
-                        endLine: $endLine,
-                        category: $category,
-                        inDefaultScope: $inDefaultScope,
-                        sourceSnippet: $sourceSnippet,
-                        isAsync: $isAsync,
-                        isExported: $isExported,
-                        workflowEvidence: $workflowEvidence,
-                        repository: $repository
-                    }
-                )
-                `,
-                {
-                    id: node.id,
-                    type: node.type,
-                    name: node.name,
-                    filePath: node.filePath,
-                    startLine: node.startLine,
-                    endLine: node.endLine,
-                    category: node.category ?? null,
-                    inDefaultScope: node.inDefaultScope ?? null,
-                    sourceSnippet: node.sourceSnippet ?? null,
-                    isAsync: node.async ?? null,
-                    isExported: node.exported ?? null,
-                    workflowEvidence: serializeWorkflowEvidence(node),
-                    repository: repositoryId
-                }
-            );
+        for (const node of graph.nodes) {
+            const rows = nodesByType.get(node.type) ?? [];
+            rows.push({
+                id: node.id,
+                type: node.type,
+                name: node.name,
+                filePath: node.filePath,
+                startLine: node.startLine,
+                endLine: node.endLine,
+                category: node.category ?? null,
+                inDefaultScope: node.inDefaultScope ?? null,
+                sourceSnippet: node.sourceSnippet ?? null,
+                isAsync: node.async ?? null,
+                isExported: node.exported ?? null,
+                workflowEvidence: serializeWorkflowEvidence(node),
+                repository: repositoryId
+            });
+            nodesByType.set(node.type, rows);
         }
 
+        for (const [type, rows] of nodesByType) {
+            const labels = entityLabels(type);
+
+            for (const batch of chunkRows(rows, WRITE_BATCH_SIZE)) {
+                await session.run(
+                    `
+                    UNWIND $rows AS row
+                    CREATE (
+                        n${labels} {
+                            id: row.id,
+                            type: row.type,
+                            name: row.name,
+                            filePath: row.filePath,
+                            startLine: row.startLine,
+                            endLine: row.endLine,
+                            category: row.category,
+                            inDefaultScope: row.inDefaultScope,
+                            sourceSnippet: row.sourceSnippet,
+                            isAsync: row.isAsync,
+                            isExported: row.isExported,
+                            workflowEvidence: row.workflowEvidence,
+                            repository: row.repository
+                        }
+                    )
+                    `,
+                    { rows: batch }
+                );
+            }
+        }
+
+        const relationshipsByType = new Map<
+            RelationshipType,
+            Array<Record<string, unknown>>
+        >();
+
         for (const relationship of graph.relationships) {
+            const rows =
+                relationshipsByType.get(relationship.type) ?? [];
+            rows.push({
+                source: relationship.source,
+                target: relationship.target,
+                line: relationship.evidence?.line ?? null,
+                filePath: relationship.evidence?.filePath ?? null,
+                resolution: relationship.evidence?.resolution ?? null,
+                occurrences: relationship.occurrences
+                    ? JSON.stringify(relationship.occurrences)
+                    : null
+            });
+            relationshipsByType.set(relationship.type, rows);
+        }
 
-            await session.run(
-                `
-                MATCH (source:Entity {id: $source, repository: $repository})
-                MATCH (target:Entity {id: $target, repository: $repository})
+        for (const [type, rows] of relationshipsByType) {
+            const relType = relationshipType(type);
 
-                CREATE (source)-[r:${relationshipType(relationship.type)} {
-                    line: $line,
-                    filePath: $filePath,
-                    resolution: $resolution,
-                    occurrences: $occurrences
-                }]->(target)
-                `,
-                {
-                    source: relationship.source,
-                    target: relationship.target,
-                    repository: repositoryId,
-                    line: relationship.evidence?.line ?? null,
-                    filePath: relationship.evidence?.filePath ?? null,
-                    resolution: relationship.evidence?.resolution ?? null,
-                    occurrences: relationship.occurrences
-                        ? JSON.stringify(relationship.occurrences)
-                        : null
-                }
-            );
+            for (const batch of chunkRows(rows, WRITE_BATCH_SIZE)) {
+                await session.run(
+                    `
+                    UNWIND $rows AS row
+                    MATCH (source:Entity {id: row.source, repository: $repository})
+                    MATCH (target:Entity {id: row.target, repository: $repository})
+                    CREATE (source)-[r:${relType} {
+                        line: row.line,
+                        filePath: row.filePath,
+                        resolution: row.resolution,
+                        occurrences: row.occurrences
+                    }]->(target)
+                    `,
+                    { rows: batch, repository: repositoryId }
+                );
+            }
         }
 
     } finally {

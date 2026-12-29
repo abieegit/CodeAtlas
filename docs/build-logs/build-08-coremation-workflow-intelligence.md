@@ -5,7 +5,7 @@
 | Unique file name | `build-08-coremation-workflow-intelligence.md` |
 | Build number | 08 |
 | Build name | coremation-workflow-intelligence |
-| Status | **Open** (closes when Build 09 begins) |
+| Status | **Closed** (Build 8.4 closed the Build 8 series) |
 | Date opened | 2026-11-18 |
 | Author | Muhammad Abdullah (47618) |
 | Scope | Extend Coremation into evidence-backed workflow intelligence: UI events, navigation, database and state evidence, entry-point classification, improved correlation, evidence validation, deterministic ranking/confidence, secure source navigation and validated AI explanation |

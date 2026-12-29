@@ -114,14 +114,14 @@ describe("Build 8.2 — journey concept map", () => {
 
         fireEvent.click(await screen.findByRole("button", { name: "Check account" }));
 
-        expect(await screen.findByText("Before")).toBeInTheDocument();
-        expect(screen.getByText("After")).toBeInTheDocument();
+        expect(await screen.findByText("Comes from")).toBeInTheDocument();
+        expect(screen.getByText("Goes to")).toBeInTheDocument();
         expect(screen.getAllByText("Login").length).toBeGreaterThan(0);
         expect(screen.getAllByText("Dashboard").length).toBeGreaterThan(0);
 
         fireEvent.click(screen.getByRole("button", { name: "Close explanation" }));
 
-        await waitFor(() => expect(screen.queryByText("Before")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("Comes from")).toBeNull());
     });
 
     it("closes the card when the same point is clicked again", async () => {
@@ -130,21 +130,21 @@ describe("Build 8.2 — journey concept map", () => {
         const stage = await screen.findByRole("button", { name: "Check account" });
 
         fireEvent.click(stage);
-        expect(await screen.findByText("Before")).toBeInTheDocument();
+        expect(await screen.findByText("Comes from")).toBeInTheDocument();
 
         fireEvent.click(stage);
-        await waitFor(() => expect(screen.queryByText("Before")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("Comes from")).toBeNull());
     });
 
     it("closes the card on Escape", async () => {
         render(<CoremationView repository="demo" />);
 
         fireEvent.click(await screen.findByRole("button", { name: "Check account" }));
-        expect(await screen.findByText("Before")).toBeInTheDocument();
+        expect(await screen.findByText("Comes from")).toBeInTheDocument();
 
         fireEvent.keyDown(document, { key: "Escape" });
 
-        await waitFor(() => expect(screen.queryByText("Before")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("Comes from")).toBeNull());
     });
 
     it("shows the whole flow in the explanation card", async () => {

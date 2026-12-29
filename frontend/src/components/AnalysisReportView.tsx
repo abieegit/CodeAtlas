@@ -4,141 +4,62 @@ import { fetchAnalysisReport, type AnalysisReport } from "../api";
 
 interface Props {
     repository: string;
-    /** Display name; falls back to the repository id when not provided. */
     repositoryName?: string;
 }
 
-const SEVERITY_STYLES: Record<string, string> = {
-    high: "border-red-900/60 text-red-400",
-    medium: "border-neutral-700 text-neutral-300",
-    low: "border-neutral-800 text-neutral-500"
+type Tone = "good" | "risk" | "improve" | "note";
+
+const TONE: Record<Tone, string> = {
+    good: "border-green-500 bg-green-50 shadow-[0_8px_24px_rgba(22,163,74,0.18)]",
+    risk: "border-red-500 bg-red-50 shadow-[0_8px_24px_rgba(220,38,38,0.2)]",
+    improve: "border-yellow-500 bg-yellow-50 shadow-[0_8px_24px_rgba(202,138,4,0.2)]",
+    note: "border-slate-300 bg-white shadow-sm"
 };
 
-function FactorList({
-    factors
-}: {
-    factors: AnalysisReport["scalability"]["factors"];
-}) {
-
-    if (factors.length === 0) {
-        return (
-            <p className="text-xs text-neutral-500">
-                Nothing was reported here.
-            </p>
-        );
-    }
-
-    return (
-        <ul className="flex flex-col gap-2">
-            {factors.map((factor) => (
-                <li
-                    key={factor.title}
-                    className="rounded border border-neutral-900 px-3 py-2"
-                >
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium text-white">
-                            {factor.title}
-                        </span>
-                        <span
-                            className={
-                                "ml-auto rounded border px-1.5 py-0.5 text-[10px] uppercase tracking-wide " +
-                                (SEVERITY_STYLES[factor.severity] ??
-                                    SEVERITY_STYLES.medium)
-                            }
-                        >
-                            {factor.severity}
-                        </span>
-                    </div>
-                    <p className="mt-1 text-xs leading-snug text-neutral-400">
-                        {factor.detail}
-                    </p>
-                </li>
-            ))}
-        </ul>
-    );
-}
-
-function ScoreBlock({
+function ExpandCard({
     title,
-    section
+    detail,
+    tone,
+    badge
 }: {
     title: string;
-    section: AnalysisReport["scalability"];
+    detail: string;
+    tone: Tone;
+    badge?: string;
 }) {
+    const [open, setOpen] = useState(false);
 
     return (
-        <section className="flex flex-col gap-2">
-            <div className="flex items-baseline gap-2">
-                <h2 className="text-sm font-semibold text-white">{title}</h2>
-                <span className="text-lg font-semibold text-white">
-                    {section.score.toFixed(1)}
-                    <span className="text-xs text-neutral-500">/10</span>
-                </span>
-                {section.verdict !== "" && (
-                    <span className="text-xs text-neutral-400">
-                        {section.verdict}
-                    </span>
-                )}
-            </div>
-
-            <FactorList factors={section.factors} />
-        </section>
-    );
-}
-
-function StringList({ title, items, ordered }: { title: string; items: string[]; ordered?: boolean }) {
-
-    return (
-        <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold text-white">{title}</h2>
-            {items.length === 0 ? (
-                <p className="text-xs text-neutral-500">
-                    Nothing was reported here.
-                </p>
-            ) : ordered ? (
-                <ol className="list-inside list-decimal space-y-1 text-xs leading-snug text-neutral-400">
-                    {items.map((item) => (
-                        <li key={item}>{item}</li>
-                    ))}
-                </ol>
-            ) : (
-                <ul className="list-inside list-disc space-y-1 text-xs leading-snug text-neutral-400">
-                    {items.map((item) => (
-                        <li key={item}>{item}</li>
-                    ))}
-                </ul>
-            )}
-        </section>
+        <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            className={`w-full rounded-2xl border-2 px-4 py-3 text-left text-black transition-transform duration-200 hover:-translate-y-0.5 ${TONE[tone]}`}
+        >
+            <span className="flex items-center gap-2">
+                <span className="text-sm font-semibold">{title}</span>
+                {badge && <span className="ml-auto text-xs uppercase">{badge}</span>}
+            </span>
+            {open && <span className="mt-2 block text-sm leading-relaxed">{detail}</span>}
+        </button>
     );
 }
 
 export default function AnalysisReportView({ repository, repositoryName }: Props) {
-
     const [report, setReport] = useState<AnalysisReport | null>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
 
     const load = useCallback(async () => {
-
         setBusy(true);
         setError("");
         setReport(null);
-
         try {
-
-            const result = await fetchAnalysisReport(repository);
-
-            setReport(result);
-
+            setReport(await fetchAnalysisReport(repository));
         } catch (cause) {
-
             setError((cause as Error).message);
-
         } finally {
-
             setBusy(false);
         }
-
     }, [repository]);
 
     useEffect(() => {
@@ -147,17 +68,12 @@ export default function AnalysisReportView({ repository, repositoryName }: Props
 
     return (
         <div className="h-full overflow-y-auto px-8 py-6">
-            <div className="mx-auto flex max-w-3xl flex-col gap-6">
-
+            <div className="mx-auto flex max-w-4xl flex-col gap-6">
                 <header className="flex flex-wrap items-baseline gap-2">
-                    <h1 className="text-base font-semibold text-white">
-                        Analysis Report
-                    </h1>
-                    <span className="text-xs text-neutral-500">
-                        {repositoryName ?? repository} &middot; scalability &amp; sustainability
-                    </span>
+                    <h1 className="text-base font-semibold text-black">Analysis Report</h1>
+                    <span className="text-xs text-black">{repositoryName ?? repository}</span>
                     <button
-                        className="ml-auto rounded border border-neutral-800 px-3 py-1 text-xs text-neutral-300 hover:border-white hover:text-white disabled:opacity-40"
+                        className="btn-liquid ml-auto rounded-full px-3 py-1 text-xs"
                         disabled={busy}
                         onClick={() => void load()}
                     >
@@ -166,72 +82,81 @@ export default function AnalysisReportView({ repository, repositoryName }: Props
                 </header>
 
                 {busy && (
-                    <p className="text-sm text-neutral-400" role="status">
-                        Analysing the repository graph through the configured
-                        LLM API — this takes a few seconds…
+                    <p className="text-sm text-black" role="status">
+                        Analysing the repository graph…
                     </p>
                 )}
 
                 {!busy && error !== "" && (
-                    <div
-                        className="rounded border border-red-900/60 bg-red-950/40 px-3 py-2 text-xs leading-snug text-red-400"
-                        role="alert"
-                    >
+                    <div className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-sm text-black" role="alert">
                         {error}
                     </div>
                 )}
 
                 {!busy && report && (
                     <div className="flex flex-col gap-6">
+                        <p className="text-sm text-black">{report.summary}</p>
 
-                        <p className="text-sm leading-relaxed text-neutral-300">
-                            {report.summary}
-                        </p>
-
-                        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                            <ScoreBlock
-                                title="Scalability"
-                                section={report.scalability}
-                            />
-                            <ScoreBlock
-                                title="Sustainability"
-                                section={report.sustainability}
-                            />
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <ScoreCard title="Scalability" score={report.scalability.score} verdict={report.scalability.verdict} />
+                            <ScoreCard title="Sustainability" score={report.sustainability.score} verdict={report.sustainability.verdict} />
                         </div>
 
-                        <StringList
-                            title="Architectural strengths"
-                            items={report.strengths ?? []}
-                        />
-
-                        <section className="flex flex-col gap-2">
-                            <h2 className="text-sm font-semibold text-white">
-                                Risks &amp; weaknesses
-                            </h2>
-                            <FactorList factors={report.risks ?? []} />
+                        <section className="flex flex-col gap-3">
+                            <h2 className="text-sm font-semibold text-black">Architectural strengths</h2>
+                            {(report.strengths ?? []).map((item) => (
+                                <ExpandCard key={item} title={item} detail={item} tone="good" />
+                            ))}
+                            {report.scalability.factors.filter((factor) => factor.severity === "low").map((factor) => (
+                                <ExpandCard key={factor.title} title={factor.title} detail={factor.detail} tone="good" badge={factor.severity} />
+                            ))}
                         </section>
 
-                        <StringList
-                            title="Prioritized recommendations"
-                            items={report.recommendations ?? []}
-                            ordered
-                        />
+                        <section className="flex flex-col gap-3">
+                            <h2 className="text-sm font-semibold text-black">Risks & weaknesses</h2>
+                            {(report.risks ?? []).map((factor) => (
+                                <ExpandCard key={factor.title} title={factor.title} detail={factor.detail} tone="risk" badge={factor.severity} />
+                            ))}
+                            {[...report.scalability.factors, ...report.sustainability.factors]
+                                .filter((factor) => factor.severity !== "low")
+                                .map((factor) => (
+                                    <ExpandCard key={factor.title} title={factor.title} detail={factor.detail} tone="risk" badge={factor.severity} />
+                                ))}
+                        </section>
 
-                        <StringList
-                            title="Assessment limitations & uncertainties"
-                            items={report.limitations ?? []}
-                        />
+                        <section className="flex flex-col gap-3">
+                            <h2 className="text-sm font-semibold text-black">Improvements</h2>
+                            {(report.recommendations ?? []).map((item) => (
+                                <ExpandCard key={item} title={item} detail={item} tone="improve" />
+                            ))}
+                        </section>
 
-                        <p className="text-[10px] text-neutral-600">
-                            Generated {report.generatedAt} by {report.model}{" "}
-                            via the configured LLM API, from the stored graph
-                            metrics. AI-assisted assessment — not a guaranteed
-                            performance or security audit; verify before
-                            acting.
+                        <section className="flex flex-col gap-3">
+                            <h2 className="text-sm font-semibold text-black">Assessment limitations & uncertainties</h2>
+                            {(report.limitations ?? []).map((item) => (
+                                <ExpandCard key={item} title={item} detail={item} tone="note" />
+                            ))}
+                        </section>
+
+                        <p className="text-xs text-black">
+                            Generated {report.generatedAt} by {report.model}
                         </p>
                     </div>
                 )}
             </div>
         </div>
+    );
+}
+
+function ScoreCard({ title, score, verdict }: { title: string; score: number; verdict: string }) {
+    return (
+        <article className="rounded-2xl border border-slate-200 bg-white p-4 text-black shadow-sm">
+            <h2 className="text-sm font-semibold">{title}</h2>
+            <p className="mt-1 text-2xl font-semibold">
+                {score.toFixed(1)}
+                <span className="text-sm">/10</span>
+            </p>
+            {verdict !== "" && <p className="text-sm">{verdict}</p>}
+        </article>
     );
 }

@@ -1,6 +1,6 @@
 import { fetchFunctionContext } from "../graph.service";
 
-import { chatComplete, LlmError } from "./llm.client";
+import { chatComplete, LlmDisabled, LlmError } from "./llm.client";
 import { env } from "../../config/env";
 
 export interface FunctionSummary {
@@ -107,13 +107,22 @@ async function generateSummary(
             : "Source: (not captured - judge from the name and context)"
     ];
 
-    const completion = await chatComplete(
-        [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: contextLines.join("\n") }
-        ],
-        { maxTokens: 600, temperature: 0.2 }
-    );
+    let completion: string;
+
+    try {
+        completion = await chatComplete(
+            [
+                { role: "system", content: SYSTEM_PROMPT },
+                { role: "user", content: contextLines.join("\n") }
+            ],
+            { maxTokens: 600, temperature: 0.2 }
+        );
+    } catch (error) {
+        if (error instanceof LlmDisabled) {
+            return `${context.node.name} in ${context.node.filePath}.`;
+        }
+        throw error;
+    }
 
     const summary = completion
         .trim()

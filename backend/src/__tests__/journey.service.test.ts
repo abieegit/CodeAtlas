@@ -23,6 +23,14 @@ describe("Build 8.2 — journey intelligence", () => {
         expect(journeys.some((journey) => journey.stages.length >= 2)).toBe(true);
     });
 
+    it("does not turn a call chain into a long helper map", () => {
+        expect(journeys.length).toBeLessThanOrEqual(5);
+        for (const journey of journeys) {
+            expect(journey.stages.length).toBeGreaterThanOrEqual(2);
+            expect(journey.stages.length).toBeLessThanOrEqual(6);
+        }
+    });
+
     it("gives every stage source evidence", () => {
         for (const journey of journeys) {
             for (const stage of journey.stages) {

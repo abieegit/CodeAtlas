@@ -21,8 +21,7 @@ import type {
 type Status = "loading" | "ready" | "empty" | "error";
 
 const buttonClass =
-    "rounded border border-neutral-800 px-2 py-1 text-xs text-neutral-300 " +
-    "hover:border-white hover:text-white disabled:opacity-40";
+    "btn-liquid rounded-xl px-2.5 py-1 text-xs font-medium";
 
 const SPEEDS = [0.5, 1, 2];
 const CARD_WIDTH = 320;
@@ -423,7 +422,7 @@ export default function CoremationView({ repository }: { repository: string }) {
 
     if (status === "loading") {
         return (
-            <div className="flex h-full items-center justify-center text-sm text-neutral-500" role="status">
+            <div className="flex h-full items-center justify-center text-sm text-indigo-200/80" role="status">
                 Building business journeys from the code…
             </div>
         );
@@ -432,7 +431,7 @@ export default function CoremationView({ repository }: { repository: string }) {
     if (status === "error") {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-                <p className="text-sm text-red-400" role="alert">{message}</p>
+                <p className="text-sm text-red-300" role="alert">{message}</p>
                 <button className={buttonClass} onClick={() => void load()}>Try again</button>
             </div>
         );
@@ -441,8 +440,8 @@ export default function CoremationView({ repository }: { repository: string }) {
     if (status === "empty" || !journey || !layout) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-                <p className="text-sm text-neutral-300">No business journey was found in this repository.</p>
-                <p className="max-w-md text-xs text-neutral-500">
+                <p className="text-sm text-slate-200">No business journey was found in this repository.</p>
+                <p className="max-w-md text-xs text-slate-400">
                     {list?.evidenceVersion === "none"
                         ? "This graph predates workflow evidence. Re-analyse the repository to discover journeys."
                         : "Coremation only shows journeys the code actually supports."}
@@ -452,18 +451,20 @@ export default function CoremationView({ repository }: { repository: string }) {
     }
 
     return (
-        <div className="flex h-full min-h-0">
+        <div className="flex h-full min-h-0 flex-col lg:flex-row">
             {/* centre — concept map */}
-            <section className="relative flex min-w-0 flex-1 flex-col">
-                <header className="border-b border-neutral-800 px-4 py-3">
+            <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                <header className="glass-nav border-b border-indigo-400/15 px-4 py-3 sm:px-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                            <h2 className="truncate text-base font-semibold text-white">{journey.title}</h2>
-                            <p className="mt-0.5 truncate text-xs text-neutral-400">{journey.description}</p>
+                            <h2 className="truncate bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-base font-semibold text-transparent">
+                                {journey.title}
+                            </h2>
+                            <p className="mt-0.5 truncate text-xs text-slate-300">{journey.description}</p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <button
-                                className={buttonClass}
+                                className="btn-liquid-primary rounded-xl px-3 py-1 text-xs font-medium"
                                 onClick={() => {
                                     if (reducedMotion) {
                                         return;
@@ -482,17 +483,17 @@ export default function CoremationView({ repository }: { repository: string }) {
                             <button className={buttonClass} onClick={() => setReplayKey((value) => value + 1)}>
                                 Replay
                             </button>
-                            <div className="flex overflow-hidden rounded border border-neutral-800">
+                            <div className="flex overflow-hidden rounded-full border border-white/10 bg-white/[0.03] p-0.5">
                                 {SPEEDS.map((value) => (
                                     <button
                                         key={value}
                                         aria-label={`Speed ${value}x`}
                                         aria-pressed={speed === value}
                                         className={
-                                            "px-2 py-1 text-xs " +
+                                            "rounded-full px-2.5 py-0.5 text-xs font-medium transition-all " +
                                             (speed === value
-                                                ? "bg-white text-black"
-                                                : "text-neutral-400 hover:text-white")
+                                                ? "bg-indigo-500/30 text-black ring-1 ring-indigo-400/45"
+                                                : "text-black hover:text-black")
                                         }
                                         onClick={() => setSpeed(value)}
                                     >
@@ -505,16 +506,18 @@ export default function CoremationView({ repository }: { repository: string }) {
                             </button>
                         </div>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] text-neutral-600">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[10px] text-slate-400">
                         <span>{HONESTY_NOTE}</span>
-                        <span className="text-neutral-700">Drag to pan · scroll to zoom</span>
+                        <span className="text-slate-500">Drag to pan · scroll to zoom · click any step</span>
                         {journey.completeness === "partial" && (
-                            <span className="text-amber-400" role="note">Partial: some links are uncertain.</span>
+                            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-amber-300" role="note">
+                                Partial: some links are uncertain.
+                            </span>
                         )}
                     </div>
                 </header>
 
-                <div ref={mapRef} className="relative min-h-0 flex-1 overflow-hidden bg-black">
+                <div ref={mapRef} className="relative min-h-0 flex-1 overflow-hidden">
                     <svg
                         width="100%"
                         height="100%"
@@ -530,10 +533,18 @@ export default function CoremationView({ repository }: { repository: string }) {
                     >
                         <defs>
                             <marker id="journey-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
-                                <path d="M0,0 L9,4.5 L0,9 z" fill="#ffffff" />
+                                <path d="M0,0 L9,4.5 L0,9 z" fill="#115e59" />
                             </marker>
+                            <linearGradient id="journey-node-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stopColor="#ffffff" />
+                                <stop offset="100%" stopColor="#f8fafc" />
+                            </linearGradient>
+                            <linearGradient id="journey-node-active" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stopColor="#ccfbf1" />
+                                <stop offset="100%" stopColor="#f0fdfa" />
+                            </linearGradient>
                             <filter id="journey-glow" x="-60%" y="-60%" width="220%" height="220%">
-                                <feGaussianBlur stdDeviation="3.2" result="blur" />
+                                <feGaussianBlur stdDeviation="3.6" result="blur" />
                                 <feMerge>
                                     <feMergeNode in="blur" />
                                     <feMergeNode in="SourceGraphic" />
@@ -587,8 +598,8 @@ export default function CoremationView({ repository }: { repository: string }) {
                                         }
                                         d={edgePathOf(from, to)}
                                         fill="none"
-                                        stroke={active ? "#ffffff" : "#3f3f46"}
-                                        strokeWidth={active ? 2.2 : 1.2}
+                                        stroke={active ? "#115e59" : "#cbd5e1"}
+                                        strokeWidth={active ? 2.4 : 1.4}
                                         strokeDasharray={isBranch ? "6 4" : undefined}
                                         markerEnd="url(#journey-arrow)"
                                     />
@@ -596,7 +607,7 @@ export default function CoremationView({ repository }: { repository: string }) {
                             })}
 
                             {!reducedMotion && activeEdge && (
-                                <circle r={4.5} fill="#ffffff" filter="url(#journey-glow)">
+                                <circle r={5} fill="#115e59" filter="url(#journey-glow)">
                                     <animateMotion
                                         dur={`${1.4 / speed}s`}
                                         repeatCount="indefinite"
@@ -633,33 +644,36 @@ export default function CoremationView({ repository }: { repository: string }) {
                                         <rect
                                             width={position.width}
                                             height={position.height}
-                                            rx={12}
-                                            fill={isSelected ? "#f5f5f5" : isActive ? "#141414" : "#0a0a0a"}
+                                            rx={14}
+                                            fill={
+                                                isSelected
+                                                    ? "#eef2ff"
+                                                    : isActive
+                                                      ? "url(#journey-node-active)"
+                                                      : "url(#journey-node-bg)"
+                                            }
                                             stroke={
                                                 stage.category === "decision"
-                                                    ? "#b45309"
+                                                    ? "#f59e0b"
                                                     : stage.category === "outcome"
-                                                      ? "#047857"
-                                                      : isSelected || isActive
-                                                        ? "#ffffff"
-                                                        : "#333333"
+                                                      ? "#10b981"
+                                                      : isSelected
+                                                        ? "#115e59"
+                                                        : isActive
+                                                          ? "#115e59"
+                                                          : "#cbd5e1"
                                             }
-                                            strokeWidth={isSelected ? 2.2 : 1.2}
+                                            strokeWidth={isSelected || isActive ? 2.2 : 1.2}
                                             filter={isActive && !isSelected ? "url(#journey-glow)" : undefined}
                                         />
-                                        <text x={12} y={20} fontSize={9} fill={isSelected ? "#525252" : "#8a8a8a"}>
+                                        <text x={12} y={20} fontSize={9} fontWeight={600} fill={isSelected ? "#115e59" : "#000000"}>
                                             {categoryLabel(stage.category)}
                                         </text>
-                                        <text x={12} y={42} fontSize={13} fontWeight={600} fill={isSelected ? "#000000" : "#f5f5f5"}>
+                                        <text x={12} y={42} fontSize={13} fontWeight={600} fill="#000000">
                                             {stage.label.length > 24 ? `${stage.label.slice(0, 23)}…` : stage.label}
                                         </text>
-                                        <text x={12} y={62} fontSize={9} fill={isSelected ? "#525252" : "#737373"}>
-                                            {stage.description.length > 32 ? `${stage.description.slice(0, 31)}…` : stage.description}
-                                        </text>
-                                        <text x={12} y={78} fontSize={8.5} fill={isSelected ? "#6b6b6b" : "#5f5f5f"}>
-                                            {stage.sourceReferences[0]
-                                                ? `${stage.sourceReferences[0].filePath.split("/").pop()}:${stage.sourceReferences[0].startLine}`
-                                                : ""}
+                                        <text x={12} y={64} fontSize={10} fill="#000000">
+                                            {stage.description.length > 36 ? `${stage.description.slice(0, 35)}…` : stage.description}
                                         </text>
                                     </g>
                                 );
@@ -670,7 +684,7 @@ export default function CoremationView({ repository }: { repository: string }) {
                     {/* explanation card — anchored, animated, toggles closed */}
                     {cardOpen && selected && (
                         <div
-                            className="absolute z-10"
+                            className="absolute z-20"
                             style={
                                 cardAnchor
                                     ? {
@@ -690,14 +704,14 @@ export default function CoremationView({ repository }: { repository: string }) {
                             <div
                                 ref={cardRef}
                                 className={
-                                    "max-h-[70vh] overflow-y-auto rounded-xl border border-neutral-700 bg-neutral-950 p-5 shadow-2xl " +
+                                    "glass-panel max-h-[70vh] overflow-y-auto rounded-2xl p-5 shadow-glass-indigo " +
                                     (cardClosing ? "journey-card-closing" : "journey-card")
                                 }
                                 style={{ width: `${CARD_WIDTH}px` }}
                             >
                                 <div className="flex items-start justify-between gap-3">
                                     <div>
-                                        <p className="text-[10px] uppercase tracking-wide text-neutral-500">
+                                        <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
                                             {categoryLabel(selected.category)}
                                         </p>
                                         <h3 className="mt-1 text-lg font-semibold text-white">{selected.label}</h3>
@@ -711,21 +725,29 @@ export default function CoremationView({ repository }: { repository: string }) {
                                     </button>
                                 </div>
 
-                                <p className="mt-3 text-sm text-neutral-300">{selected.description}</p>
+                                <p className="mt-3 text-sm leading-relaxed text-slate-200">{selected.description}</p>
+                                <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                                    {neighbours.before.length === 0
+                                        ? "This is where the flow starts. "
+                                        : `This comes after ${neighbours.before.join(" and ")}. `}
+                                    {neighbours.after.length === 0
+                                        ? "Nothing follows this step."
+                                        : `Next, the flow goes to ${neighbours.after.join(" and ")}.`}
+                                </p>
 
-                                <div className="mt-3">
-                                    <p className="text-[11px] text-neutral-600">The whole flow</p>
-                                    <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]">
+                                <div className="mt-3.5">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">The whole flow</p>
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]">
                                         {flowChips.map((part, index) => (
                                             <span key={index} className="flex items-center gap-1">
                                                 {index > 0 && (
-                                                    <span className="text-neutral-700">→</span>
+                                                    <span className="text-indigo-400">→</span>
                                                 )}
                                                 <span
                                                     className={
                                                         part === selected.label
-                                                            ? "rounded bg-white px-1 text-black"
-                                                            : "text-neutral-400"
+                                                            ? "rounded-md bg-indigo-500/35 px-1.5 py-0.5 font-medium text-white ring-1 ring-indigo-400/50"
+                                                            : "text-slate-300"
                                                     }
                                                 >
                                                     {part}
@@ -735,26 +757,16 @@ export default function CoremationView({ repository }: { repository: string }) {
                                     </div>
                                 </div>
 
-                                <dl className="mt-3 space-y-1 text-xs text-neutral-400">
+                                <dl className="mt-3.5 grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-xs">
                                     <div>
-                                        <dt className="text-neutral-600">Before</dt>
-                                        <dd>{neighbours.before.join(", ") || "—"}</dd>
+                                        <dt className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300/80">Comes from</dt>
+                                        <dd className="mt-0.5 text-slate-200">{neighbours.before.join(", ") || "—"}</dd>
                                     </div>
                                     <div>
-                                        <dt className="text-neutral-600">After</dt>
-                                        <dd>{neighbours.after.join(", ") || "—"}</dd>
+                                        <dt className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300/80">Goes to</dt>
+                                        <dd className="mt-0.5 text-slate-200">{neighbours.after.join(", ") || "—"}</dd>
                                     </div>
                                 </dl>
-
-                                <div className="mt-3 space-y-1 text-[11px] text-neutral-500">
-                                    <p className="text-neutral-600">Evidence</p>
-                                    {selected.sourceReferences.map((reference, index) => (
-                                        <p key={index}>
-                                            {reference.filePath}:{reference.startLine}
-                                            {reference.endLine > reference.startLine ? `–${reference.endLine}` : ""}
-                                        </p>
-                                    ))}
-                                </div>
 
                                 <div className="mt-3 flex items-center gap-2">
                                     <button className={buttonClass} onClick={() => void openSource()} disabled={sourceBusy}>
@@ -763,11 +775,11 @@ export default function CoremationView({ repository }: { repository: string }) {
                                 </div>
 
                                 {sourceError !== "" && (
-                                    <p role="alert" className="mt-2 text-[10px] text-red-400">{sourceError}</p>
+                                    <p role="alert" className="mt-2 text-[10px] text-red-300">{sourceError}</p>
                                 )}
 
                                 {source && (
-                                    <pre className="mt-2 max-h-52 overflow-auto rounded border border-neutral-800 bg-black p-2 text-[10px] leading-snug text-neutral-300">
+                                    <pre className="mt-2 max-h-52 overflow-auto rounded-xl border border-indigo-400/20 bg-obsidian-950/90 p-2.5 text-[10px] leading-snug text-slate-200">
                                         {source.lines.map((line, index) => `${source.startLine + index}: ${line}`).join("\n")}
                                     </pre>
                                 )}
@@ -777,35 +789,40 @@ export default function CoremationView({ repository }: { repository: string }) {
                 </div>
             </section>
 
-            {/* right — discovered journeys */}
-            <aside className="w-72 shrink-0 overflow-y-auto border-l border-neutral-800 bg-black p-3">
-                <p className="mb-2 text-[10px] uppercase tracking-wide text-neutral-500">
-                    Journeys in this repository
+            {/* right — discovered core workflows */}
+            <aside className="glass-panel max-h-56 w-full shrink-0 overflow-y-auto border-t border-indigo-400/15 p-3.5 lg:max-h-none lg:w-72 lg:border-l lg:border-t-0">
+                <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+                    Core flows
+                </p>
+                <p className="mb-2.5 text-[10px] leading-snug text-slate-400">
+                    The main paths a person takes through this repository.
                 </p>
 
-                <ul className="space-y-1">
-                    {(list?.journeys ?? []).map((entry) => (
-                        <li key={entry.id}>
-                            <button
-                                className={
-                                    "block w-full rounded border px-2 py-1 text-left " +
-                                    (entry.id === journey.id
-                                        ? "border-white bg-neutral-950 text-white"
-                                        : "border-neutral-900 text-neutral-400 hover:border-neutral-700 hover:text-white")
-                                }
-                                onClick={() => setJourney(entry)}
-                            >
-                                <span className="block truncate text-xs">{entry.title}</span>
-                                <span className="block text-[10px] text-neutral-500">
-                                    {entry.stages.length} stages
-                                    {entry.completeness === "partial" ? " · partial" : ""}
-                                </span>
-                            </button>
-                        </li>
-                    ))}
+                <ul className="space-y-1.5">
+                    {(list?.journeys ?? []).map((entry) => {
+                        const active = entry.id === journey.id;
+                        return (
+                            <li key={entry.id}>
+                                <button
+                                    className={
+                                        "block w-full rounded-xl border px-3 py-2 text-left transition-all duration-150 " +
+                                        (active
+                                            ? "border-indigo-400/50 bg-indigo-500/20 text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                                            : "border-slate-200 bg-white text-black hover:border-indigo-400/30 hover:bg-slate-100 hover:text-black")
+                                    }
+                                    onClick={() => setJourney(entry)}
+                                >
+                                    <span className="block truncate text-xs font-medium">{entry.title}</span>
+                                    <span className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-400">
+                                        {entry.pathSentence || entry.description}
+                                    </span>
+                                </button>
+                            </li>
+                        );
+                    })}
                 </ul>
 
-                <p className="mt-3 text-[10px] leading-snug text-neutral-600">{HONESTY_NOTE}</p>
+                <p className="mt-3 text-[10px] leading-snug text-slate-400">{HONESTY_NOTE}</p>
             </aside>
         </div>
     );

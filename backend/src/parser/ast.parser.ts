@@ -37,23 +37,48 @@ export function parseFile(
         extension === ".tsx"
     ) {
         plugins.push("typescript");
+
+        /*
+         * Decorator-based frameworks (NestJS, TypeORM, class-validator,
+         * Angular) put @Decorator() on classes, methods, parameters and
+         * properties. Without these plugins every such file threw and was
+         * skipped, so those repositories produced a near-empty graph.
+         *
+         * "decorators-legacy" must be listed before "classProperties".
+         */
+        plugins.push("decorators-legacy");
+        plugins.push("classProperties");
+        plugins.push("classPrivateProperties");
+        plugins.push("classPrivateMethods");
     }
 
     if (
         extension === ".tsx" ||
-        extension === ".jsx"
+        extension === ".jsx" ||
+        extension === ".js"
     ) {
         plugins.push("jsx");
     }
 
-    const result = parse(
-        sourceCode,
-        {
-            sourceType: "module",
-            plugins,
-            ranges: true
-        }
-    );
+    const options = {
+        sourceType: "module" as const,
+        plugins,
+        ranges: true
+    };
 
-    return result as File;
+    try {
+        return parse(sourceCode, options) as File;
+    } catch (error) {
+        /*
+         * A plain .js file can contain either JSX or a comparison.
+         * If the JSX plugin rejects the file, parse it again as script.
+         */
+        if (extension !== ".js") {
+            throw error;
+        }
+        return parse(sourceCode, {
+            ...options,
+            plugins: plugins.filter((plugin) => plugin !== "jsx")
+        }) as File;
+    }
 }

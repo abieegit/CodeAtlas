@@ -23,7 +23,9 @@ function serializeJob(job: AnalysisJob) {
         maxAttempts: job.max_attempts,
         createdAt: job.created_at,
         startedAt: job.started_at,
-        completedAt: job.completed_at
+        completedAt: job.completed_at,
+        stageDetail: job.stage_detail ?? null,
+        stageLog: job.stage_log ?? []
     };
 }
 

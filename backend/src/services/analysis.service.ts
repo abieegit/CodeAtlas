@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import traverse from "@babel/traverse";
 import { File } from "@babel/types";
 
 import {
@@ -43,6 +44,12 @@ import { extractUiEvents } from "../parser/ui-event.extractor";
 import { extractNavigations } from "../parser/navigation.extractor";
 import { extractDatabaseOperations } from "../parser/database.extractor";
 import { extractStateOperations } from "../parser/state.extractor";
+import {
+    extractTier1,
+    linkRtkRequests,
+    RtkEndpoint,
+    stringConstants
+} from "../parser/tier1.extractor";
 
 import {
     GraphData,
@@ -68,7 +75,8 @@ interface ParsedFile {
  */
 export function analyzeRepository(
     repositoryPath: string,
-    repositoryName?: string
+    repositoryName?: string,
+    onFile?: (done: number, total: number) => void
 ): GraphData {
 
     const repositoryRoot = path.resolve(repositoryPath);
@@ -87,7 +95,11 @@ export function analyzeRepository(
      * ------------------------------------------------
      */
 
-    for (const relativeFile of relativeFiles) {
+    for (let fileIndex = 0; fileIndex < relativeFiles.length; fileIndex += 1) {
+        const relativeFile = relativeFiles[fileIndex];
+        if (onFile && (fileIndex % 25 === 0 || fileIndex === relativeFiles.length - 1)) {
+            onFile(fileIndex + 1, relativeFiles.length);
+        }
 
         const absoluteFilePath =
             path.resolve(
@@ -207,6 +219,17 @@ export function analyzeRepository(
         allEntities.map((entity) => [entity.id, entity])
     );
 
+    const constantsByFile = new Map<string, Map<string, string>>();
+    for (const parsedFile of parsedFiles) {
+        constantsByFile.set(
+            parsedFile.context.filePath,
+            stringConstants(parsedFile.ast)
+        );
+    }
+
+    const endpoints = new Map<string, RtkEndpoint>();
+    const ambiguousEndpoints = new Set<string>();
+
     for (const parsedFile of parsedFiles) {
 
         const fileNode = nodesById.get(
@@ -250,6 +273,23 @@ export function analyzeRepository(
                 parsedFile.ast,
                 parsedFile.context.filePath
             );
+            const constants = constantsForFile(
+                parsedFile,
+                constantsByFile
+            );
+            const tier1 = extractTier1(
+                parsedFile.ast,
+                parsedFile.context.filePath,
+                constants
+            );
+            for (const endpoint of tier1.endpoints) {
+                const existing = endpoints.get(endpoint.name);
+                if (existing && (existing.url !== endpoint.url || existing.method !== endpoint.method)) {
+                    ambiguousEndpoints.add(endpoint.name);
+                } else {
+                    endpoints.set(endpoint.name, endpoint);
+                }
+            }
             const hasBuild08Evidence =
                 uiEvents.length +
                     navigations.length +
@@ -259,7 +299,7 @@ export function analyzeRepository(
 
             fileNode.workflowEvidence = {
                 routes: boundaries.routes,
-                requests: boundaries.requests,
+                requests: [...boundaries.requests, ...tier1.requests],
                 mounts: boundaries.mounts,
                 units: extractControlFlowUnits(
                     parsedFile.ast,
@@ -273,10 +313,12 @@ export function analyzeRepository(
                 truncated: boundaries.truncated,
                 /* Build 08 evidence — schemaVersion only when it exists. */
                 uiEvents,
-                navigations,
-                dbOperations,
+                navigations: [...navigations, ...tier1.navigations],
+                dbOperations: [...dbOperations, ...tier1.dbOperations],
                 stateOperations,
-                schemaVersion: hasBuild08Evidence ? 2 : undefined
+                externalCalls: tier1.externalCalls,
+                packages: tier1.packages,
+                schemaVersion: hasBuild08Evidence || tier1.packages.length > 0 ? 3 : undefined
             };
 
         } catch (error) {
@@ -284,6 +326,34 @@ export function analyzeRepository(
             console.warn(
                 `[analysis] Workflow evidence failed for ${parsedFile.context.filePath}: ${(error as Error).message}`
             );
+        }
+    }
+
+    for (const name of ambiguousEndpoints) {
+        endpoints.delete(name);
+    }
+
+    for (const parsedFile of parsedFiles) {
+        const fileNode = nodesById.get(`file:${parsedFile.context.filePath}`);
+        if (!fileNode?.workflowEvidence) {
+            continue;
+        }
+        const linked = linkRtkRequests(
+            parsedFile.ast,
+            parsedFile.context.filePath,
+            endpoints
+        );
+        const seen = new Set(
+            fileNode.workflowEvidence.requests.map(
+                (request) => `${request.callerId}|${request.method}|${request.url}|${request.line}`
+            )
+        );
+        for (const request of linked) {
+            const key = `${request.callerId}|${request.method}|${request.url}|${request.line}`;
+            if (!seen.has(key)) {
+                fileNode.workflowEvidence.requests.push(request);
+                seen.add(key);
+            }
         }
     }
 
@@ -301,4 +371,34 @@ export function analyzeRepository(
             resolvedRepositoryName
         )
     );
+}
+
+function constantsForFile(
+    parsedFile: ParsedFile,
+    constantsByFile: Map<string, Map<string, string>>
+): Map<string, string> {
+    const merged = new Map(constantsByFile.get(parsedFile.context.filePath) ?? []);
+    traverse(parsedFile.ast, {
+        ImportDeclaration(path) {
+            const resolved = resolveModule(
+                parsedFile.context.absoluteFilePath,
+                path.node.source.value,
+                parsedFile.context.repositoryRoot
+            );
+            const exported = resolved ? constantsByFile.get(resolved) : undefined;
+            if (!exported) {
+                return;
+            }
+            for (const specifier of path.node.specifiers) {
+                if (specifier.type !== "ImportSpecifier" || specifier.imported.type !== "Identifier") {
+                    continue;
+                }
+                const value = exported.get(specifier.imported.name);
+                if (value) {
+                    merged.set(specifier.local.name, value);
+                }
+            }
+        }
+    });
+    return merged;
 }

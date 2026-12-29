@@ -24,6 +24,8 @@ export type RouteId =
     | "pricing"
     | "docs"
     | "about"
+    | "login"
+    | "signup"
     | "choose-plan"
     | "app";
 
@@ -76,6 +78,20 @@ export const ROUTES: RouteDefinition[] = [
         title: "About — CodeAtlas",
         description:
             "CodeAtlas is a final-year project: a static-analysis knowledge graph tool for JavaScript and TypeScript repositories."
+    },
+    {
+        id: "login",
+        path: "/login",
+        access: "public",
+        title: "Log in — CodeAtlas",
+        description: "Log in to your CodeAtlas account."
+    },
+    {
+        id: "signup",
+        path: "/signup",
+        access: "public",
+        title: "Sign up — CodeAtlas",
+        description: "Create a CodeAtlas account."
     },
     {
         id: "choose-plan",

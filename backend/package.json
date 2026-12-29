@@ -4,6 +4,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "dev:all": "node scripts/dev-all.js",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "dev:worker": "ts-node-dev --respawn --transpile-only src/worker.ts",
@@ -11,6 +12,9 @@
     "analyze": "ts-node src/test-analysis.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "analyze:local": "ts-node src/scripts/analyze-local.ts",
+    "gold:candidates": "ts-node src/scripts/gold-candidates.ts",
+    "score": "ts-node src/scripts/score.ts",
     "test:watch": "vitest"
   },
   "keywords": [],
@@ -26,7 +30,8 @@
     "express": "^5.2.1",
     "multer": "^2.4.0",
     "neo4j-driver": "^6.2.0",
-    "unzipper": "^0.12.5"
+    "unzipper": "^0.12.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/babel__traverse": "^7.28.0",

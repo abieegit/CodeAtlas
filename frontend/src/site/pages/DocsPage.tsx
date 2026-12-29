@@ -15,14 +15,14 @@ const ENDPOINTS = [
 export default function DocsPage() {
 
     return (
-        <div className="mx-auto flex max-w-3xl flex-col gap-10 px-4 py-14 sm:px-6 sm:py-16">
+        <div className="mx-auto flex w-[80%] flex-col gap-10 px-4 py-14 sm:px-6 sm:py-16">
 
             <header className="animate-fade-slide-up flex flex-col gap-4">
                 <h1 className="bg-gradient-to-br from-white via-slate-100 to-indigo-200 bg-clip-text text-3xl font-semibold text-transparent sm:text-4xl">
                     Documentation
                 </h1>
                 <p className="text-base leading-relaxed text-slate-300">
-                    How to use CodeAtlas, and how the analysis actually works.
+                    Upload a ZIP. Read the graph.
                 </p>
             </header>
 
@@ -52,18 +52,10 @@ export default function DocsPage() {
             <section className="flex flex-col gap-3">
                 <h2 className="text-lg font-semibold text-white">What is analysed</h2>
                 <p className="text-sm leading-relaxed text-neutral-300">
-                    Only <code>.ts</code>, <code>.tsx</code>, <code>.js</code> and{" "}
-                    <code>.jsx</code> files are read. Directories such as{" "}
-                    <code>node_modules</code>, <code>dist</code> and{" "}
-                    <code>.git</code> are skipped. Files that fail to parse are
-                    logged and skipped, so one broken file never fails the whole
-                    repository.
+                    JavaScript and TypeScript files. Folders such as node_modules are skipped.
                 </p>
                 <p className="text-sm leading-relaxed text-neutral-300">
-                    Node types are Repository, Directory, File, Class, Function
-                    and Method. Relationships are CONTAINS, IMPORTS, CALLS and
-                    EXTENDS. Each relationship records whether it was derived,
-                    resolved or matched by name.
+                    The graph stores files, classes, functions, and the calls and imports between them.
                 </p>
             </section>
 
