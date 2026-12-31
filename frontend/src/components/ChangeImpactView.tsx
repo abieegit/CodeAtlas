@@ -169,10 +169,10 @@ export default function ChangeImpactView({ graph, repositoryId }: Props) {
             )}
 
             {chatOpen && (
-                <aside className="z-20 flex w-full max-w-sm flex-col border-l border-slate-200 bg-white text-black max-md:absolute max-md:inset-y-0 max-md:right-0">
-                    <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+                <aside className="z-20 flex h-full w-full max-w-sm shrink-0 flex-col border-l border-slate-200 bg-white text-black max-md:absolute max-md:inset-y-0 max-md:right-0">
+                    <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
                         <h2 className="text-sm font-semibold">Change Impact</h2>
-                        <button type="button" className="text-sm" onClick={() => setChatOpen(false)}>
+                        <button type="button" className="btn-liquid rounded-lg px-3 py-1.5 text-sm" onClick={() => setChatOpen(false)}>
                             Collapse
                         </button>
                     </div>
@@ -182,11 +182,11 @@ export default function ChangeImpactView({ graph, repositoryId }: Props) {
                         </label>
                         <textarea
                             id="impact-requirement"
-                            className="input-liquid min-h-[7rem] rounded-xl px-3 py-2 text-sm"
+                            className="input-liquid min-h-[7rem] shrink-0 rounded-xl px-3 py-2 text-sm"
                             value={requirement}
                             onChange={(event) => setRequirement(event.target.value)}
                         />
-                        <button type="button" className="btn-liquid rounded-xl px-3 py-2 text-sm" onClick={() => void onUnderstand()} disabled={busy !== ""}>
+                        <button type="button" className="btn-liquid min-h-11 w-full shrink-0 rounded-xl px-4 py-2.5 text-sm" onClick={() => void onUnderstand()} disabled={busy !== ""}>
                             Understand
                         </button>
                         {understood.length > 0 && (
@@ -212,9 +212,6 @@ export default function ChangeImpactView({ graph, repositoryId }: Props) {
                                 ))}
                             </div>
                         )}
-                        <button type="button" className="btn-liquid-primary rounded-xl px-3 py-2 text-sm" onClick={() => void onCheck()} disabled={busy !== "" || starts.length === 0}>
-                            Check impact
-                        </button>
                         {verdict && (
                             <div className="text-sm">
                                 <p className="font-semibold">{verdict.level}</p>
@@ -229,13 +226,26 @@ export default function ChangeImpactView({ graph, repositoryId }: Props) {
                                 {flows.map((flow) => <p key={flow}>{flow}</p>)}
                             </div>
                         )}
-                        {verdict && (
-                            <button type="button" className="btn-liquid rounded-xl px-3 py-2 text-sm" onClick={() => void onExport()} disabled={busy !== ""}>
-                                Export for my coding agent
-                            </button>
-                        )}
                         {busy && <p className="text-sm">{busy}</p>}
                         {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+                    </div>
+                    <div className="flex shrink-0 flex-col gap-2 border-t border-slate-200 bg-white p-4">
+                        <button
+                            type="button"
+                            className="btn-liquid-primary min-h-11 w-full rounded-xl px-4 py-2.5 text-sm"
+                            onClick={() => void onCheck()}
+                            disabled={busy !== "" || starts.length === 0}
+                        >
+                            Check impact
+                        </button>
+                        <button
+                            type="button"
+                            className="btn-liquid min-h-11 w-full rounded-xl px-4 py-2.5 text-sm"
+                            onClick={() => void onExport()}
+                            disabled={busy !== "" || !verdict}
+                        >
+                            Export for my coding agent
+                        </button>
                     </div>
                 </aside>
             )}

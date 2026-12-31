@@ -40,6 +40,8 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
     const frameRef = useRef<HTMLDivElement | null>(null);
     const boardRef = useRef<HTMLDivElement | null>(null);
     const drag = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+    const panning = useRef(false);
+    const skipSelect = useRef(false);
 
     const suggestedBoxes: MapBox[] = (impact?.suggested ?? []).map((file) => ({
         id: `new:${file.path}`,
@@ -116,14 +118,26 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
 
     function onWheel(event: WheelEvent<HTMLDivElement>): void {
         event.preventDefault();
+        event.stopPropagation();
         const direction = event.deltaY > 0 ? -0.08 : 0.08;
         setScale((value) => Math.min(1.8, Math.max(0.35, Number((value + direction).toFixed(2)))));
     }
 
+    function isMapControl(target: EventTarget | null): boolean {
+        return Boolean(
+            target instanceof HTMLElement &&
+                target.closest("button, a, input, textarea, label, [data-box]")
+        );
+    }
+
     function onPointerDown(event: PointerEvent<HTMLDivElement>): void {
-        if ((event.target as HTMLElement).closest("button")) {
+        if (event.button !== 0) {
             return;
         }
+        if (isMapControl(event.target)) {
+            return;
+        }
+        panning.current = false;
         drag.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y };
         event.currentTarget.setPointerCapture(event.pointerId);
     }
@@ -132,14 +146,37 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
         if (!drag.current) {
             return;
         }
+        const dx = event.clientX - drag.current.x;
+        const dy = event.clientY - drag.current.y;
+        if (!panning.current && dx * dx + dy * dy < 36) {
+            return;
+        }
+        panning.current = true;
         setPan({
-            x: drag.current.panX + event.clientX - drag.current.x,
-            y: drag.current.panY + event.clientY - drag.current.y
+            x: drag.current.panX + dx,
+            y: drag.current.panY + dy
         });
     }
 
-    function onPointerUp(): void {
+    function onPointerUp(event: PointerEvent<HTMLDivElement>): void {
+        const moved = panning.current;
+        skipSelect.current = moved;
         drag.current = null;
+        panning.current = false;
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        if (!moved && !isMapControl(event.target)) {
+            setSelectedId(null);
+        }
+    }
+
+    function selectBox(id: string): void {
+        if (skipSelect.current || panning.current || drag.current) {
+            skipSelect.current = false;
+            return;
+        }
+        setSelectedId(id);
     }
 
     const layers = map.layers.map((layer) => ({
@@ -153,9 +190,9 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
     }
 
     return (
-        <div className="flex h-full min-h-0 flex-col">
+        <div className="relative flex h-full min-h-0 flex-col">
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
-                <button type="button" className="btn-liquid rounded-lg px-3 py-1 text-sm" onClick={fit}>
+                <button type="button" className="btn-liquid rounded-lg px-3 py-1.5 text-sm" onClick={fit}>
                     Fit
                 </button>
                 <p className="text-sm text-black">Drag to pan. Use the touchpad or mouse wheel to zoom.</p>
@@ -164,11 +201,16 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
 
             <div
                 ref={frameRef}
-                className="relative min-h-0 flex-1 cursor-grab overflow-hidden"
+                className="relative min-h-0 flex-1 cursor-grab overflow-hidden touch-none"
                 onWheel={onWheel}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+                onLostPointerCapture={() => {
+                    drag.current = null;
+                    panning.current = false;
+                }}
             >
                 <div
                     ref={boardRef}
@@ -215,7 +257,7 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
                                                     faded={faded}
                                                     hit={isHit}
                                                     suggested={isNew}
-                                                    onSelect={() => setSelectedId(box.id)}
+                                                    onSelect={() => selectBox(box.id)}
                                                 />
                                             );
                                         })}
@@ -223,7 +265,8 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
                                             <button
                                                 type="button"
                                                 data-box={view.group.id}
-                                                className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-left text-sm text-black"
+                                                className="relative z-10 min-h-[4.5rem] rounded-xl border border-slate-300 bg-white px-4 py-3 text-left text-sm text-black"
+                                                onPointerDown={(event) => event.stopPropagation()}
                                                 onClick={() => setOpenLayers((current) => ({ ...current, [layer.id]: true }))}
                                             >
                                                 {view.group.label}
@@ -232,7 +275,8 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
                                         {openLayers[layer.id] && layer.boxes.length > 8 && (
                                             <button
                                                 type="button"
-                                                className="rounded-xl border border-slate-300 px-4 py-3 text-sm text-black"
+                                                className="relative z-10 min-h-[2.75rem] rounded-xl border border-slate-300 px-4 py-3 text-sm text-black"
+                                                onPointerDown={(event) => event.stopPropagation()}
                                                 onClick={() => setOpenLayers((current) => ({ ...current, [layer.id]: false }))}
                                             >
                                                 Show fewer
@@ -247,8 +291,17 @@ export default function ConceptMap({ graph, steps, incomplete, impact }: Props) 
             </div>
 
             {selected && (
-                <aside className="border-t border-slate-200 bg-white px-4 py-3 text-sm text-black">
-                    <p className="font-semibold">{selected.label}</p>
+                <aside className="pointer-events-auto absolute bottom-3 left-3 z-30 max-h-44 w-[min(28rem,calc(100%-1.5rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-black shadow-lg">
+                    <div className="mb-2 flex items-start justify-between gap-3">
+                        <p className="font-semibold">{selected.label}</p>
+                        <button
+                            type="button"
+                            className="btn-liquid shrink-0 rounded-lg px-2 py-1 text-xs"
+                            onClick={() => setSelectedId(null)}
+                        >
+                            Close
+                        </button>
+                    </div>
                     <p>{selected.file}:{selected.startLine}-{selected.endLine}</p>
                     {impact?.reasons[selected.id] && <p>Why: {impact.reasons[selected.id]}</p>}
                     {selected.kind === "new (suggested)" && <p>Why: new (suggested)</p>}
@@ -279,9 +332,13 @@ function MapCard({
         <button
             type="button"
             data-box={box.id}
-            onClick={onSelect}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+                event.stopPropagation();
+                onSelect();
+            }}
             className={
-                "min-w-[11rem] rounded-xl border px-4 py-3 text-left text-black " +
+                "relative z-10 min-h-[4.5rem] min-w-[11rem] shrink-0 rounded-xl border px-4 py-3 text-left text-black " +
                 (suggested
                     ? "border-dashed border-green-700 bg-green-50 "
                     : hit
